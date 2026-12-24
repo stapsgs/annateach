@@ -9,6 +9,8 @@ from engine import norm, problem_with, read_task
 folder = Path(__file__).resolve().parent.parent / "src" / "library"
 topics = [line.split(" | ") for line in (folder / "topics.txt").read_text("utf-8").splitlines()]
 seen, bad = {}, 0
+if [t[0] for t in topics] != [f"{n:02}" for n in range(1, 51)]:
+    sys.exit("topics.txt must list the topics 01 to 50")
 for number, level, title in topics:
     path, chosen, problems = folder / f"{number}.txt", not sys.argv[1:] or number in sys.argv[1:], []
     if not path.exists():

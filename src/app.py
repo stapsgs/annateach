@@ -1,5 +1,5 @@
 """Desktop app for the teacher (Mac and Windows): python3 app.py. Needs: pip install pywebview certifi openpyxl"""
-import html, json, random, os, re, shutil, sqlite3, sys, threading, time, webbrowser
+import html, json, os, random, re, shutil, sqlite3, sys, tempfile, threading, time, webbrowser
 from pathlib import Path
 
 FROZEN = getattr(sys, "frozen", False)
@@ -99,7 +99,7 @@ class Api:
         self._dir, self._connect = Path(folder), connect
         self._engine, self._bot, self._name = Engine(str(self._dir / "quiz.db")), None, ""
         self._standard = read_library(HERE / "library")
-        self._engine.standard = {norm(q["question"]): set(q["correct"]) for q in self._standard}
+        self._engine.standard = {norm(q["question"]): (set(q["correct"]), set(q["wrong"])) for q in self._standard}
         self._file = self._dir / "settings.json"
         self._cfg, self._code = {}, f"{random.SystemRandom().randrange(10**6):06}"
         if self._file.exists():
@@ -233,12 +233,13 @@ class Api:
         pool = self._checked(questions)
         if not 1 <= int(per_student) <= len(pool):
             raise ValueError(f"Вопросов на ученика: от 1 до {len(pool)}.")
-        self._engine.bank_add(topic.strip(), pool)
         if qid is None:
+            self._engine.bank_add(topic.strip(), pool)
             return self._engine.create(topic.strip(), pool, int(per_student))
         old = self._engine.quiz(int(qid))
         if not self._engine.edit(int(qid), topic.strip(), pool, int(per_student)):
             raise ValueError("Тест уже отправлен, изменить его нельзя. Сделайте копию.")
+        self._engine.bank_add(topic.strip(), pool)
         self._engine.bank_correct(old["pool"], pool)
         return int(qid)
 
@@ -261,7 +262,12 @@ class Api:
             raise ValueError("Введите тему.")
         pool = self._checked(questions)
         if i is None:
-            return self._engine.bank_add(topic.strip(), pool)
+            mine = {norm(q["question"]): q for q in self._engine.bank()}
+            for q in pool:      # the same question with other answers: say so instead of dropping the teacher's changes
+                old = mine.get(norm(q["question"]))
+                if old and any(old[k] != q[k] for k in ("correct", "wrong", "explanation")):
+                    raise ValueError(f"В «Моей» библиотеке уже есть вопрос «{q['question'][:80]}» с другими ответами. Измените его там или поменяйте текст вопроса здесь.")
+            return self._engine.bank_add(topic.strip(), pool, standard_too=True)
         if len(pool) != 1:
             raise ValueError("Здесь должен быть один вопрос.")
         try:
@@ -481,6 +487,8 @@ class Api:
             return self._each_group(chats, send)
 
     def close_quiz(self, qid, chat):
+        if self._bot and self._bot.status == "disk error":
+            raise ValueError("Ответы учеников сейчас не сохраняются: проверьте место на диске. Завершите тест, когда предупреждение слева исчезнет.")
         self._engine.close(int(qid), int(chat))
 
     def send_message(self, text, chats):
@@ -704,6 +712,14 @@ def window_test(folder):
 def main(args):
     if "--self-test" in args:
         return self_test()
+    if "--trial" in args:               # used by the installers before they replace anything
+        self_test()
+        with tempfile.TemporaryDirectory(prefix="annateach-", ignore_cleanup_errors=True) as temp:
+            if (data_dir() / "quiz.db").exists():
+                db = sqlite3.connect(data_dir() / "quiz.db", timeout=15)
+                shutil.copy(updater.backup(db, data_dir() / "backups"), Path(temp) / "quiz.db")
+                db.close()
+            return window_test(temp)
     if "--window-test" in args:         # ANNATEACH_DATA must point to a temporary folder
         return window_test(Path(os.environ["ANNATEACH_DATA"]))
     folder = data_dir()

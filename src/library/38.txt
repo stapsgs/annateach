@@ -1,6 +1,6 @@
 "Sit down," the teacher said. The teacher told us ___ down. | +to sit | -sit | -sitting | -that sit | = A reported command uses tell, a person and to plus the verb.
 "Don't run," said Dad. Dad told me ___. | +not to run | -don't run | -to don't run | -not running | = A negative command becomes not to plus the verb.
-"Please help me," said Nina. Nina ___ me to help her. | +asked | -said | -spoke | -said to | = Use ask with a person and to for reported requests.
+"Please help me," said Nina. Nina ___ me to help her. | +asked | -said | -spoke | -told to | = Use ask with a person and to for reported requests.
 "Where do you live?" she asked. She asked me where ___. | +I lived | -did I live | -do I live | -lived I | = Reported questions use statement word order, without do or did.
 "Are you hungry?" Mum asked. Mum asked ___ I was hungry. | +if | -that | -what | -do | = A yes or no question is reported with if or whether.
 "What do you want?" he asked. He asked me what ___. | +I wanted | -did I want | -do I want | -wanted I | = After the question word, put the subject before the verb.
@@ -16,7 +16,7 @@
 "Wait for me!" Tom asked us ___ for him. | +to wait | -wait | -waiting | -that wait | = Ask, a person and to plus the verb report a request.
 "Please don't tell anyone," she said. She asked me ___ anyone. | +not to tell | -to don't tell | -don't tell | -not telling | = A negative request uses not to plus the verb.
 The woman ___ me where the station was. | +asked | -said | -told to | -spoke | = We use ask to report a question.
-A: What did the dentist ask? B: He asked ___ I brushed twice a day. | +whether | -that | -which | -what | = Whether introduces a reported yes or no question.
+A: What did the dentist ask? B: He asked ___ I brushed my teeth twice a day. I said yes. | +whether | -what | -which | -do | = Whether introduces a reported yes or no question.
 Which report of "Where is the library?" is correct? | +He asked where the library was. | -He asked where was the library. | -He asked where is the library. | -He asked where did the library be. | = In a reported question the subject comes before the verb.
 Which report of "Is Sara at home?" is correct? | +Dan asked if Sara was at home. | -Dan asked if was Sara at home. | -Dan asked that Sara was at home. | -Dan asked was if Sara at home. | = Use if and then the subject and the verb.
 The librarian told the boys ___ quiet. | +to be | -be | -being | -that be | = Tell, a person and to plus the verb report an order.

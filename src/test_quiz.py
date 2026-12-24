@@ -1,5 +1,5 @@
 """python3 -m unittest  - no network, no AI, no Telegram account needed."""
-import io, sqlite3, tempfile, threading, unittest, urllib.error
+import io, json, sqlite3, tempfile, threading, unittest, urllib.error
 from pathlib import Path
 from unittest.mock import Mock, patch
 from bot import ApiError, Bot, telegram
@@ -333,6 +333,66 @@ class BotFlow(unittest.TestCase):
             self.assertTrue(b.attempt(qid, 1)["done"])
             a.db.close()
             b.db.close()
+
+    def test_long_result_is_shown_in_pages(self):
+        pool = [{**q(i), "explanation": "because " * 12} for i in range(60)]
+        self.qid = self.engine.create("Long", pool, 60 - 1)
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        for i, it in enumerate(self.engine.attempt(self.qid, 10)["items"]):
+            self.engine.act(self.qid, 10, "pick", i, (it["correct"][0] + 1) % 3)
+        self.tap(10, f"f:{self.qid}")
+        seen = ""
+        while True:
+            screen = self.tg.screens[10]
+            self.assertLessEqual(len(screen["text"]), 4096)
+            seen += screen["text"]
+            more = [b["callback_data"] for r in screen["reply_markup"]["inline_keyboard"] for b in r if "More" in b["text"]]
+            if not more:
+                break
+            self.tap(10, more[0])
+        self.assertEqual(seen.count("❌"), 59)
+
+    def test_teacher_action_survives_network_and_disk_errors(self):
+        self.teacher_tap("publish")
+        close, fails = self.engine.close, [sqlite3.OperationalError("locked")]
+
+        def flaky(*a):
+            if fails:
+                raise fails.pop()
+            close(*a)
+
+        def api(method, **p):
+            if method == "answerCallbackQuery":
+                raise ConnectionError("net")
+            return self.tg(method, **p)
+        self.bot.api = api
+        with patch.object(self.engine, "close", flaky), patch("bot.time.sleep"):
+            self.bot.process({"update_id": 500, "callback_query": {"id": "x", "from": {"id": self.bot.teacher},
+                              "data": f"t:close:{self.qid}:{GROUP}", "message": {"chat": {"id": self.bot.teacher}}}})
+        self.assertFalse(self.engine.is_open(self.qid, GROUP))
+
+    def test_database_of_the_first_version_opens_with_all_results(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            db = sqlite3.connect(d + "/x.db")
+            db.executescript("""CREATE TABLE quiz(id INTEGER PRIMARY KEY, topic TEXT, per_student INT, pool TEXT, status TEXT DEFAULT 'draft');
+                CREATE TABLE grp(chat_id INTEGER PRIMARY KEY, title TEXT, active INT DEFAULT 1);
+                CREATE TABLE post(quiz_id INT, chat_id INT, is_open INT DEFAULT 1, PRIMARY KEY(quiz_id, chat_id));
+                CREATE TABLE attempt(quiz_id INT, user_id INT, chat_id INT, name TEXT, items TEXT, pos INT DEFAULT 0,
+                    done INT DEFAULT 0, score REAL, PRIMARY KEY(quiz_id, user_id));""")
+            item = {"kind": "single", "question": "Q1?", "options": ["a", "b", "c"], "correct": [0], "explanation": "", "chosen": [0]}
+            db.execute("INSERT INTO quiz VALUES(4,'T',1,?,'published')", (json.dumps([q(1), q(2)]),))
+            db.execute("INSERT INTO grp VALUES(-1,'7A',1)")
+            db.execute("INSERT INTO post VALUES(4,-1,1)")
+            db.executemany("INSERT INTO attempt VALUES(4,?,-1,?,?,0,?,?)", [(1, "A", json.dumps([item]), 1, 1.0), (2, "B", json.dumps([item]), 0, None)])
+            db.commit()
+            db.close()
+            for _ in range(2):          # the second opening must change nothing
+                e = Engine(d + "/x.db")
+                self.assertEqual([(r["student"], r["score"], r["done"]) for r in e.details(4, -1)], [("A", 1.0, 1), ("B", None, 0)])
+                self.assertEqual((len(e.bank()), e.is_open(4, -1)), (2, True))
+                self.assertTrue(e.act(4, 2, "pick", 0, 1))
+                e.db.close()
 
     def test_details_and_database_views(self):
         self.teacher_tap("publish")

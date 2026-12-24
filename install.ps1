@@ -19,7 +19,7 @@
     $want = (Get-Content "$tmp\sums.txt" | Where-Object { $_ -match [regex]::Escape($name) + '$' }) -split '\s+' | Select-Object -First 1
     if (-not $want -or (Get-FileHash "$tmp\$name" -Algorithm SHA256).Hash -ne $want) { throw 'Файл скачался с ошибкой. Запустите команду ещё раз.' }
     Expand-Archive "$tmp\$name" "$tmp\new"
-    $test = Start-Process "$tmp\new\AnnaTeach\AnnaTeach.exe" '--self-test' -Wait -PassThru
+    $test = Start-Process "$tmp\new\AnnaTeach\AnnaTeach.exe" '--trial' -Wait -PassThru
     if ($test.ExitCode -ne 0) { throw 'Эта версия не запускается на вашем компьютере. Ничего не изменено.' }
     $running = { Get-Process AnnaTeach -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
     if (& $running) {

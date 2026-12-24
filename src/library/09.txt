@@ -11,7 +11,7 @@ A: ___ time is it? B: It's half past four. | +What | -How | -When | -Why | = Ask
 ___ pencils are in your case? I can see a lot. | +How many | -How much | -How old | -How long | = Use How many with plural nouns.
 ___ money do you need for the ticket? | +How much | -How many | -How old | -How often | = Money is uncountable, so use How much.
 A: ___ do you play tennis? B: Twice a week. | +How often | -How many | -How much | -How old | = How often asks how many times something happens.
-___ is this T-shirt? I'd like to buy it. | +How much | -How many | -How old | -How often | = We ask about a price with How much.
+A: ___ is this T-shirt? B: It's twelve euros. | +How much | -How many | -How old | -How often | = We ask about a price with How much.
 ___ you like carrots? | +Do | -Are | -Is | -Does | = With you and a main verb, start the question with Do.
 ___ you ten years old? | +Are | -Do | -Is | -Have | = Age uses the verb be, so ask Are you.
 ___ your sister play the violin? | +Does | -Do | -Is | -Has | = With she and a main verb, use Does.
@@ -38,7 +38,7 @@ A: Where's the glue? B: ___ | +In the top drawer. | -It's Dani's. | -On Friday. 
 A: Whose are these boots? B: ___ | +They're Stefan's. | -They're by the door. | -Stefan is here. | -Yes, they are. | = Whose asks about the owner, so answer with a name and 's.
 A: When do you have music? B: ___ | +On Tuesdays. | -In room six. | -With Mr Lee. | -Because it's fun. | = When asks for a time or day.
 A: Why is Julia at home? B: ___ | +Because she has a cold. | -At her house. | -Since Monday morning, yes. | -With her mum, she is. | = Why asks for a reason, and Because gives one.
-___ is your favourite subject? | +What | -Who | -Where | -When | = A subject at school is a thing, so ask What.
+A: ___ is your favourite subject? B: Science. | +What | -Who | -Where | -When | = A subject at school is a thing, so ask What.
 ___ is your favourite singer? Tell me the name. | +Who | -Where | -When | -Whose | = Use Who to ask about a person.
 Which question matches the answer "I'm from Brazil"? | +Where are you from? | -Where do you from? | -From where you are? | -Where you are from? | = We ask Where are you from, with from at the end.
 Which question matches the answer "Three"? | +How many cats have you got? | -How much cats have you got? | -How many cat have you got? | -How many cats you have got? | = Use How many and a plural noun, then have you got.

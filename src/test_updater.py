@@ -51,6 +51,13 @@ class UpdaterTest(unittest.TestCase):
         db.close()
         self.assertEqual(len(list(self.dir.glob("quiz-*.db"))), 5)
 
+    def test_failed_backup_leaves_nothing_behind(self):
+        (self.dir / "broken.db").write_text("this is not a database at all")
+        db = sqlite3.connect(self.dir / "broken.db")
+        self.assertRaises(sqlite3.Error, updater.backup, db, self.dir / "backups")
+        db.close()
+        self.assertEqual(list((self.dir / "backups").iterdir()), [])
+
     def app(self, name, text):
         path = self.dir / name
         path.mkdir(parents=True)

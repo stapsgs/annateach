@@ -24,7 +24,7 @@ Which is the correct -ing form in "The cat was ___ on my bed"? | +lying | -liein
 Which is the correct -ing form in "We were ___ in the lake"? | +swimming | -swiming | -swimeing | -swimmyng | = Swim doubles the m before -ing.
 I ___ the word at that time, so I looked it up. | +didn't know | -wasn't knowing | -weren't knowing | -not was knowing | = Know is a state verb and is not used in the continuous.
 When I was five, I ___ a red scooter, and I loved it. | +had | -was having | -were having | -was have | = Have for possession is a state, so it is not continuous.
-A: Where was Tim at four? B: In the library. He ___ for his exam. | +was studying | -were studying | -is studying | -was studyed | = The action was in progress at four, so use was plus -ing.
+A: Where was Tim at four? B: In the library. He ___ for his exam at that time. | +was studying | -were studying | -is studying | -was studyed | = The action was in progress at four, so use was plus -ing.
 My glasses ___ on the table a minute ago, but now they've gone. | +were lying | -was lying | -are lying | -were lie | = Glasses is plural, so use were.
 It was a lovely morning. Birds ___ in the trees. | +were singing | -was singing | -are singing | -were sing | = Story background with a plural subject uses were plus -ing.
 The police officer asked, "What ___ at 10 p.m. last Tuesday?" | +were you doing | -you were doing | -are you doing | -were you do | = A past moment needs were, subject and then the -ing form.

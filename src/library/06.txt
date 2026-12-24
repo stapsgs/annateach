@@ -29,7 +29,7 @@ I can't find my keys. Oh, ___ they are, far away on that shelf! | +there | -thos
 ___ park near our flat is very small, but I like it. | +The | -There | -These | -Those | = Park is singular, so these and those cannot go before it.
 There ___ some water on the floor. Be careful! | +is | -are | -be | -have | = Water is uncountable, so use is.
 ___ a supermarket and two cafés in our street. | +There is | -It is | -They are | -There has | = In a list, there is agrees with the first thing, a supermarket.
-Choose the right word: ___ are my new classmates, here beside me. | +These | -This | -That | -There | = Use these for people who are near you.
+Choose the right word: ___ are my new classmates, here beside me. | +These | -This | -That | -It | = Use these for people who are near you.
 I'm very busy ___ week. | +this | -these | -those | -there | = Week is singular, and this week means the present week.
 Mum, ___ is a letter for you on the table. | +there | -their | -they | -these | = There is sounds like their, but the spelling is different.
 There are ___ in the garden. | +three trees | -a tree | -one tree | -much trees | = After there are, use a plural noun.
@@ -43,7 +43,7 @@ There ___ twelve months in a year. | +are | -is | -has | -have | = Months is plu
 A: Hello, who's that at the door? B: ___ your new neighbour. | +It's | -There's | -These are | -There are | = To say who someone is at the door, use it is.
 There is a bird in the tree. ___ is singing. | +It | -There | -These | -They | = Use it to talk again about one bird.
 There are two men at the bus stop. ___ are waiting. | +They | -There | -Those is | -It | = Use they to talk again about plural people.
-Jelena points to a star high in the sky. What does she say? | +Look at that star! | -Look at this star! | -Look at those star! | -Look at these star! | = A star is one thing and very far, so use that.
+Jelena points to a star high in the sky. What does she say? | +Look at that star! | -Look at that stars! | -Look at those star! | -Look at these star! | = A star is one thing and very far, so use that.
 Ken holds two apples. What does he say? | +These apples are for you. | -This apples are for you. | -That apples are for you. | -These apple is for you. | = Two things in your hands take these and a plural noun.
 Which question asks about the number of rooms in a flat? | +How many rooms are there? | -How many rooms there are? | -How many room is there? | -How much rooms are there? | = Use How many, a plural noun, then are there.
 Find the correct negative sentence about a village. | +There isn't a cinema here. | -There no is a cinema here. | -There not a cinema here. | -There doesn't a cinema here. | = The negative is there isn't a and the noun.

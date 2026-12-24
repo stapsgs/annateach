@@ -29,10 +29,10 @@ Our flat is small, but ___ is very big. I mean the Novaks' flat. | +theirs | -th
 Each boy has a locker. Pavel is putting his books in ___ own locker. | +his | -he | -him | -he's | = Before own we use a possessive word like his.
 My phone is dead. Can I use ___, please, Nadia? | +yours | -your | -you | -you're | = Yours means your phone.
 I can't find ___ keys. Have you seen them? I had them in my hand. | +my | -mine | -me | -I | = Before a noun we use my.
-Sam washes ___ hands before lunch. | +his | -the his | -him | -he | = In English we use a possessive with parts of the body.
+Sam washes ___ hands before lunch. | +his | -the his | -him | -he | = In English we usually use a possessive with parts of the body.
 This isn't my umbrella. ___ is black. | +Mine | -My | -Me | -I'm | = Mine means my umbrella.
 Jovana and I have a teacher. ___ teacher is Mrs Bell. | +Our | -Ours | -We | -Us | = Jovana and I means we, so the possessive is our.
-You and Leo left ___ coats here. | +your | -yours | -their | -you | = You and Leo means you, so we use your.
+You and Leo left ___ coats here. | +your | -yours | -you're | -you | = You and Leo means you, so we use your.
 The girls and their mum are here. That is the ___ mum. | +girls' | -girl's | -girls's | -girls | = More than one girl: the apostrophe goes after the s.
 I have one grandmother here. My ___ house is by the sea. | +grandmother's | -grandmothers' | -grandmothers | -grandmother | = One grandmother takes apostrophe s.
 The ___ changing room is on the left. It is for all the men. | +men's | -mens' | -mens | -man | = Men is already plural, so we add apostrophe s.
@@ -46,7 +46,7 @@ Is that house ___? Do you and your family live there? | +yours | -your | -you're
 Her dress is blue and ___ is green. I am talking about my dress. | +mine | -my | -me | -I | = Mine means my dress.
 ___ car is that? It belongs to our neighbours. | +Whose | -Who's | -Who | -Whom | = Whose goes before a noun to ask about the owner.
 Petra lost ___ ticket, so I gave her mine. | +her | -hers | -she | -she's | = Before a noun we use her.
-A: Is this Omar's desk? B: No, ___ is over there. | +his | -he | -him | -he's | = His means Omar's desk.
+A: Is this Omar's desk? B: No, ___ is over there. | +his | -his' | -him | -he's | = His means Omar's desk.
 The dog wants ___ dinner. | +its | -it's | -its' | -it | = Its has no apostrophe when it shows possession.
 Which words can go before a noun, as in "___ book"? Choose all that fit. | +my | +your | +their | -mine | -theirs | = My, your and their need a noun after them.
 Which words are used without a noun after them? Choose all that fit. | +mine | +yours | +ours | -my | -our | = Mine, yours and ours stand alone.
@@ -69,7 +69,7 @@ ___ are very nice. Choose all the phrases that fit. | +Your shoes | +Her photos 
 Which sentences with "mine" or "my" are correct? Choose all that fit. | +That seat is mine. | +My seat is by the window. | -Mine seat is here. | -That seat is my. | = My goes before a noun; mine stands alone.
 Which sentences with "hers" or "her" are correct? Choose all that fit. | +Her eyes are brown. | +The yellow cup is hers. | -Hers hair is long. | -That cup is her's. | = Her goes before a noun; hers has no apostrophe.
 Which sentences about our school are correct? Choose all that fit. | +Our school is old. | +Ours is the big building. | -Ours school is old. | -This school is our's. | = Our goes before a noun; ours stands alone without an apostrophe.
-Which sentences about body parts are natural English? Choose all that fit. | +I brush my teeth every night. | +She is washing her face. | -He has hurt the his arm. | -Raise you hand, please. | = We use my, his, her or your with parts of the body.
+Which sentences about body parts are natural English? Choose all that fit. | +I brush my teeth every night. | +She is washing her face. | -He has hurt the his arm. | -Raise you hand, please. | = We usually use my, his, her or your with parts of the body.
 Which pairs match a subject pronoun with its possessive? Choose all that fit. | +I - my | +she - her | +they - their | -he - him | -we - us | = The possessives are my, her and their; him and us are objects.
 Which pairs of possessive words are correct? Choose all that fit. | +my - mine | +your - yours | +our - ours | -his - his's | -their - their's | = Possessive pronouns never have an apostrophe.
 Which sentences about Ana's two brothers are correct? Choose all that fit. | +Her brothers' names are Ilija and Uroš. | +Ana's brothers are tall. | -Her brothers names' are Ilija and Uroš. | -Anas' brothers are tall. | = The apostrophe follows the owner: brothers', Ana's.

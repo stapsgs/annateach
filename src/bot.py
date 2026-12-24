@@ -60,17 +60,22 @@ class Bot:
         self.pool_size, self.per_student, self.language = pool_size, per_student, language
 
     # ----- what a student sees -----
-    def view(self, qid, a):
+    def view(self, qid, a, page=0):
         if a["done"]:
             lines = [f"Result: {num(a['score'])} / {len(a['items'])}"]
             for n, it in enumerate(a["items"], 1):
                 ok = set(it["chosen"]) == set(it["correct"])
-                lines.append(f"\n{'✅' if ok else '❌'} {n}. {it['question']}")
-                if not ok:
-                    lines.append("Correct: " + "; ".join(it["options"][i] for i in it["correct"]))
-                    lines.append(it["explanation"])
-            text = "\n".join(lines)
-            return (text if len(text) <= 4000 else text[:3990] + "\n…"), {"inline_keyboard": []}
+                lines.append(f"\n{'✅' if ok else '❌'} {n}. {it['question']}" + ("" if ok else "\nCorrect: " + "; ".join(
+                    it["options"][i] for i in it["correct"]) + "\n" + it["explanation"]))
+            pages = [""]
+            for line in lines:                  # Telegram allows 4096 characters in one message
+                if pages[-1] and len(pages[-1]) + len(line) > 3500:
+                    pages.append("")
+                pages[-1] += ("\n" if pages[-1] else "") + line[:3900]
+            page = min(max(page, 0), len(pages) - 1)
+            nav = [button("‹ Back", f"v:{qid}:{page - 1}")] if page else []
+            nav += [button("More answers ›", f"v:{qid}:{page + 1}")] if page + 1 < len(pages) else []
+            return pages[page].strip("\n"), {"inline_keyboard": [nav] if nav else []}
         p, total = a["pos"], len(a["items"])
         it = a["items"][p]
         multi = it["kind"] == "multi"
@@ -103,6 +108,8 @@ class Bot:
                              "Add questions to the library and send a new test.")
                 return self.api("answerCallbackQuery", callback_query_id=cb["id"], show_alert=True,
                                 text="All question sets are taken. Please tell your teacher.")
+        elif action == "v":                     # another page of the corrections; before the end it shows the question
+            a = self.engine.attempt(qid, user["id"])
         else:
             verb = {"p": "pick", "g": "go", "f": "submit"}[action]
             a = self.engine.act(qid, user["id"], verb, *rest, update_id=self.update_id) or self.engine.attempt(qid, user["id"])
@@ -112,7 +119,7 @@ class Bot:
             self.api("answerCallbackQuery", callback_query_id=cb["id"])
         except (ApiError, OSError) as e:      # a late tap is already saved, so still refresh the screen
             print("late tap:", e)
-        text, markup = self.view(qid, a)
+        text, markup = self.view(qid, a, rest[0] if action == "v" else 0)
         chat = msg["chat"]["id"]
         if msg.get("ephemeral_message_id"):
             try:
@@ -191,7 +198,10 @@ class Bot:
         except OSError:                         # no answer: students may already see it, so it stays open
             raise SendUnknown("Telegram did not confirm. Check the group: if the test is there, all is well; "
                               "if not, send it again.") from None
-        self.engine.confirm(qid, chat_id)
+        try:
+            self.engine.confirm(qid, chat_id)
+        except sqlite3.OperationalError as e:   # it is sent; only the note about it was not saved
+            print("not confirmed:", e)
 
     def send_test(self, qid, chat_id):
         try:
@@ -214,7 +224,10 @@ class Bot:
             "inline_keyboard": [[button(str(title)[:60], f"t:{action}:{qid}:{c}")] for c, title in options[:50]]})
 
     def on_teacher_button(self, cb):
-        self.api("answerCallbackQuery", callback_query_id=cb["id"])
+        try:
+            self.api("answerCallbackQuery", callback_query_id=cb["id"])
+        except (ApiError, OSError) as e:        # only the little clock on the button; the action itself still runs
+            print("late tap:", e)
         if cb["from"]["id"] != self.teacher:
             return
         _, action, qid, chat_id = cb["data"].split(":")
@@ -302,11 +315,12 @@ class Bot:
         """Handle one update. A student's tap is safe to repeat (see Engine.act), so while the database cannot save,
         it is tried again and again; Telegram keeps the later ones meanwhile. Returns False if stopped before it was saved."""
         tap = "callback_query" in u and not u["callback_query"].get("data", "").startswith("t:")
-        safe, waits, net_tries = tap or "my_chat_member" in u, [1, 3, 10], 1
+        safe, waits, net_tries, new = tap or "my_chat_member" in u, [1, 3, 10], 1, False
         while True:
             try:
                 self.update_id = u["update_id"]
-                if safe or self.engine.first_time(u["update_id"]):
+                new = new or safe or self.engine.first_time(u["update_id"])
+                if new:
                     self.handle(u)
                 return True
             except sqlite3.OperationalError as e:       # disk full, locked, unreadable

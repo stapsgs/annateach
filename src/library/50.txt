@@ -18,7 +18,7 @@ I got a low mark because my answer was ___. (correct) | +incorrect | -uncorrect 
 The ___ of the new bridge took two years. (construct) | +construction | -constructment | -constructure | -constructivity | = The noun for the process of building is construction.
 Young children need a lot of ___. (encourage) | +encouragement | -encouragation | -encouragion | -encouragence | = Add -ment to encourage to make the noun.
 Her ___ to animals is well known. (kind) | +kindness | -kindity | -kindment | -kindliment | = Add -ness to the adjective kind to make a noun.
-Electricity is one of the most useful inventions, and its ___ changed homes. (arrive) | +arrival | -arrivement | -arrivation | -arriveness | = The noun from arrive is arrival.
+The ___ of electricity changed people's homes. (arrive) | +arrival | -arrivement | -arrivation | -arriveness | = The noun from arrive is arrival.
 The ___ of the sea here is about ten metres. (deep) | +depth | -deepity | -deepth | -deeply | = The noun from deep is depth.
 We measured the ___ of the classroom with a tape. (long) | +length | -longth | -longness | -lengthen | = The noun from long is length.
 My grandfather gets his ___ from walking every day. (strong) | +strength | -strongness | -strongth | -strengthen | = The noun from strong is strength.
@@ -45,7 +45,7 @@ She sang ___ at the school concert. (beauty) | +beautifully | -beautiful | -beau
 If the water isn't hot enough, you may need to ___ it. (heat) | +reheat | -unheat | -misheat | -disheat | = The prefix re- means again.
 The bus was so ___ that we couldn't get on. (crowd) | +overcrowded | -overcrowding | -undercrowded | -crowdful | = Overcrowded means with too many people inside.
 These potatoes are still hard. They are ___. (cook) | +undercooked | -overcooked | -miscooking | -cooker | = The prefix under- means not enough.
-My grandmother is very ___. She hasn't been to a doctor in years. (health) | +healthy | -healthness | -healthily | -unhealthy | = Add -y to health to make the adjective; the second sentence shows the meaning is positive.
+My grandmother is very ___. She swims every day and is never ill. (health) | +healthy | -healthness | -healthily | -unhealthy | = Add -y to health to make the adjective; the second sentence shows the meaning is positive.
 Losing the last match was a big ___ to the players. (disappoint) | +disappointment | -disappointness | -disappointation | -disappointing | = The noun from disappoint is disappointment.
 The ___ of the two photos is surprising. (similar) | +similarity | -similarness | -similarment | -similation | = The noun from similar is similarity.
 Which words are nouns made from verbs? Choose all that fit. | +movement | +invitation | -active | -helpful | = The suffixes -ment and -ation make nouns from verbs.
@@ -76,7 +76,7 @@ Which verbs begin with en- and are correct? Choose all that fit. | +enlarge | +e
 Which words with "over-" mean too much? Choose all that fit. | +overeat | +oversleep | -overcoat | -overseas | = In overeat and oversleep, over- means too much or too long.
 Which words contain a prefix meaning "again"? Choose all that fit. | +rewrite | +rebuild | -reason | -ready | = In rewrite and rebuild, re- means again.
 Which words contain a suffix meaning "without"? Choose all that fit. | +hopeless | +homeless | -unless | -lesson | = The suffix -less means without.
-Which words mean "able to be" done? Choose all that fit. | +washable | +breakable | -table | -vegetable | = The suffix -able means that something can be done.
+Which words mean that something can be done? Choose all that fit. | +washable | +breakable | -table | -vegetable | = The suffix -able means that something can be done.
 Which nouns are correct? Choose all that fit. | +friendship | +childhood | -friendhood | -childship | = We say friendship and childhood.
 Which words for jobs are correct? Choose all that fit. | +electrician | +dentist | -electricist | -dentician | = Job names use different endings, such as -ian and -ist.
 Which country adjectives are correct? Choose all that fit. | +Japanese | +Brazilian | -Italish | -Chinian | = Nationality adjectives use endings such as -ese, -ian, -ish.
@@ -86,11 +86,11 @@ Which sentences use "sensible" and "sensitive" correctly? Choose all that fit. |
 Which sentences use forms of "interest" correctly? Choose all that fit. | +This is an interesting book. | +I'm interested in history. | -I'm interesting in history. | -This book is very interest. | = Interesting describes a thing; interested describes a person's feeling.
 Which sentences use forms of "noise" correctly? Choose all that fit. | +The street is very noisy. | +The children ran noisily downstairs. | -The street is very noiseful. | -The children ran noisy downstairs. | = Noisy is the adjective; noisily is the adverb.
 Which sentences use forms of "good" and "well" correctly? Choose all that fit. | +He is a good swimmer. | +He swims well. | -He swims goodly. | -He is a well swimmer. | = Good is an adjective; well is its adverb.
-Which of these sentences about losing things are correct? Choose all that fit. | +I'm sorry for your loss of data. | +Don't lose your ticket. | -Don't loss your ticket. | -I have losed my ticket. | = Lose is the verb, lost the past form, and loss the noun.
+Which of these sentences about losing things are correct? Choose all that fit. | +The loss of my phone was a big problem. | +Don't lose your ticket. | -Don't loss your ticket. | -I have losed my ticket. | = Lose is the verb, lost the past form, and loss the noun.
 In which sentences is a word from "solve" correct? Choose all that fit. | +We found a solution. | +This problem can't be solved. | -We found a solvation. | -This problem is unsolvement. | = The noun from solve is solution.
 Which words for feelings are nouns? Choose all that fit. | +sadness | +excitement | -anxious | -cheerful | = The endings -ness and -ment make nouns; -ous and -ful make adjectives.
 Which adjectives ending in -al are correct? Choose all that fit. | +national | +musical | -beautical | -friendal | = We say national and musical, but beautiful and friendly.
-Pick the correct sentences with words from "luck". Choose all that fit. | +Luckily, nobody was hurt. | +It was an unlucky day. | -Lucky, nobody was hurt at all. | -It was an unluckily day. | = Lucky is an adjective and luckily is an adverb.
+Pick the correct sentences with words from "luck". Choose all that fit. | +Luckily, nobody was hurt. | +It was an unlucky day. | -She is a very luck girl. | -It was an unluckily day. | = Lucky is an adjective and luckily is an adverb.
 Which sentences use forms of "perform" and "appear" correctly? Choose all that fit. | +The performance starts at six. | +His appearance has changed. | -The performation starts at six. | -His appearation has changed. | = The nouns are performance and appearance.
 Which words are made with a suffix that changes a verb into an adjective? Choose all that fit. | +enjoyable | +attractive | -enjoyment | -attraction | = The suffixes -able and -ive make adjectives; -ment and -ion make nouns.
 Which sentences use forms of "honest" correctly? Choose all that fit. | +I admire her honesty. | +He answered honestly. | -I admire her honestness. | -He answered with honest. | = The noun is honesty and the adverb is honestly.

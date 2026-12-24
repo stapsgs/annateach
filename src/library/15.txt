@@ -11,7 +11,7 @@ I have a lot of ___ tonight. | +homework | -homeworks | -a homework | -home work
 Would you like a ___ of bread? | +slice | -bottle | -can | -sheet | = We count bread in slices or loaves.
 Please buy two ___ of water. | +bottles | -slices | -loaves | -sheets | = Water is counted in containers such as bottles.
 Can I have a ___ of paper? | +piece | -loaf | -drop | -grain | = We say a piece or a sheet of paper.
-Mum bought a ___ of bread at the bakery. | +loaf | -slip | -bar | -drop | = A whole bread is a loaf.
+Mum bought a ___ of bread at the bakery. | +loaf | -slip | -bar | -drop | = Bread is uncountable; bakeries sell it in loaves.
 My brother ate a whole ___ of chocolate. | +bar | -loaf | -bunch | -grain | = Chocolate comes in bars.
 She gave me a ___ of bananas. | +bunch | -loaf | -drop | -slice | = Bananas grow and are sold in bunches.
 We had a ___ of soup before the main dish. | +bowl | -bar | -loaf | -sheet | = Soup is served in a bowl.
@@ -22,7 +22,7 @@ Which of these nouns is countable? | +coin | -money | -information | -furniture 
 Which phrase is correct? Think about suitcases and bags together. | +a lot of luggage | -a lot of luggages | -many luggage | -a luggage | = Luggage is uncountable.
 There aren't ___ tomatoes left. | +many | -much | -a | -a little | = Tomatoes are countable and plural, so use many.
 Hurry up! We don't have ___ time. | +much | -many | -a few | -a | = Time in this sense is uncountable, so use much.
-I need ___ new pair of shoes. | +a | -an | -some | -many | = "Pair" is a singular countable noun beginning with a consonant sound.
+I need ___ new pair of shoes. | +a | -an | -some | -many | = "Pair" is a singular countable noun, and new starts with a consonant sound.
 We waited for ___ hour. | +an | -a | -some | -many | = Hour starts with a vowel sound because h is silent.
 My dad works at ___ university. | +a | -an | -much | -many | = University starts with a "you" sound, so use a.
 A: ___ sugar do you take in your tea? B: One spoonful. | +How much | -How many | -How long | -How often | = Sugar is uncountable, so ask "How much".
@@ -42,7 +42,7 @@ How ___ is this bike? | +much | -many | -money | -price | = Ask about price with
 We don't have much ___ in our garden. | +space | -spaces | -a space | -rooms | = Space meaning free area is uncountable.
 There are too many ___ in this soup. | +onions | -salt | -pepper | -onion | = "Too many" needs a plural countable noun.
 There is too much ___ in this soup. | +salt | -onions | -carrots | -potatoes | = "Too much" needs an uncountable noun.
-I'd like three ___ of jam for the shop order. | +jars | -slices | -loaves | -bars | = Jam is sold in jars.
+I'd like three ___ of jam, please. | +jars | -slices | -loaves | -bars | = Jam is sold in jars.
 Grandma poured me a ___ of orange juice. | +glass | -loaf | -grain | -bunch | = We drink juice from a glass.
 Open the ___ of crisps and share them. | +packet | -loaf | -cube | -drop | = Crisps are sold in packets or bags.
 The pupils asked a lot of ___. | +questions | -question | -a question | -questionses | = "A lot of" with a countable noun needs the plural.
@@ -97,4 +97,4 @@ Which sentences with "enough" are correct? Choose all that fit. | +We have enoug
 Which sentences about rice and beans are correct? Choose all that fit. | +The rice is ready. | +The beans are ready. | -The rices are ready. | -The beans is ready. | = Rice is uncountable; beans are plural.
 Which plural nouns are spelled correctly? Choose all that fit. | +boxes | +cities | +keys | -babys | -dishs | = Add -es after x and sh, and change consonant plus y to -ies.
 Which sentences about a bakery are correct? Choose all that fit. | +The bakery sells delicious cakes. | +It smells of fresh bread. | +I'd like two rolls, please. | -It smells of a fresh bread. | -I'd like two breads roll, please. | = Cakes and rolls are countable; bread is uncountable.
-Which sentences about things inside my rucksack are correct? Choose all that fit. | +There are two notebooks in my bag. | +There's a little paper in it too. | +There's an eraser at the bottom. | -There's a equipment in my bag. | -There are two chalks in it. | = Count notebooks and erasers; paper, equipment and chalk are uncountable here.
+Which sentences about things inside my rucksack are correct? Choose all that fit. | +There are two notebooks in my bag. | +There's a little paper in it too. | +There's an eraser at the bottom. | -There's a equipment in my bag. | -There is two pencils in it. | = Use are with plural nouns; paper and equipment are uncountable here.

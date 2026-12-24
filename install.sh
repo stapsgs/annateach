@@ -21,7 +21,7 @@ main() {
   echo "Проверяю…"
   (cd "$tmp" && grep " $name\$" SHA256SUMS.txt | shasum -a 256 -c - >/dev/null) || { echo "Файл скачался с ошибкой. Запустите команду ещё раз."; exit 1; }
   ditto -x -k "$tmp/$name" "$tmp/new"
-  "$tmp/new/AnnaTeach.app/Contents/MacOS/AnnaTeach" --self-test || { echo "Эта версия не запускается на вашем Mac. Ничего не изменено."; exit 1; }
+  "$tmp/new/AnnaTeach.app/Contents/MacOS/AnnaTeach" --trial || { echo "Эта версия не запускается на вашем Mac. Ничего не изменено."; exit 1; }
 
   if pgrep -f "$app/Contents/MacOS/AnnaTeach" >/dev/null; then
     echo "Сохраните работу и закройте AnnaTeach. Жду…"

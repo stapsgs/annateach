@@ -35,12 +35,12 @@ I didn't hear the phone because I ___ to loud music at the time. | +was listenin
 "When the ball hit me, I ___ the other way." | +was looking | -am looking | -was look | -have looking | = The action already in progress takes was plus -ing.
 She took a photo of the deer just as it ___ over the fence. | +was jumping | -is jumping | -was jump | -has jumping | = The photo caught the middle of the action.
 While Ben was setting the table, his sister ___ a glass and broke it. | +dropped | -was drop | -drops | -dropping | = The single event during a longer action takes the Past Simple.
-First she ___ the letter, then she called her aunt. | +read | -was reading | -reads | -has reading | = "First ... then" shows completed actions in order.
+First she ___ the letter, then she called her aunt. | +read | -was read | -reads | -has reading | = "First ... then" shows completed actions in order.
 We ___ to the cinema twice last week. | +went | -were going | -were go | -are going | = Counted finished actions take the Past Simple.
 He was watering the plants when a bee ___ him. | +stung | -was sting | -stings | -stinging | = The sudden action takes the Past Simple: stung.
 How fast ___ when the tyre burst? | +were you cycling | -you were cycling | -did you cycling | -was you cycling | = Ask about the action in progress with were before the subject.
-Which word completes "I was reading ___ the phone rang"? | +when | -while | -during | -meanwhile | = "When" introduces the short event.
-Which word completes "___ we were eating, a bird flew in"? | +While | -During | -Meanwhile of | -Since | = "While" introduces the longer action.
+Which word completes "I was reading ___ someone suddenly knocked"? | +when | -while | -during | -meanwhile | = "When" introduces the short event.
+Which word completes "___ we were eating, a bird flew in"? | +While | -During | -Meanwhile of | -For | = "While" introduces the longer action.
 In "When Ana arrived, we were eating", what happened? | +We started eating before Ana arrived. | -We started eating after Ana arrived. | -We finished eating before Ana arrived. | -Ana ate first and we ate later. | = The continuous shows the action had already started.
 In "When Ana arrived, we ate", what happened? | +Ana came first, and then we ate. | -We were in the middle of eating when she came. | -We had finished eating before she came. | -Ana never came to the meal. | = Two Past Simple verbs with "when" usually show one action after another.
 Which sentence about Leo's accident is correct? | +Leo was skating when he hurt his wrist. | -Leo was skate when he hurt his wrist. | -Leo was skating when he was hurt his wrist. | -Leo skating when he hurt his wrist. | = Long action: was skating; short event: hurt.

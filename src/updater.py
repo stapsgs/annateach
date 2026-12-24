@@ -112,8 +112,11 @@ def backup(db, folder, keep=5):
     copy = sqlite3.connect(target)
     try:
         db.backup(copy)
-    finally:
+    except sqlite3.Error:       # a failed copy must not stay and push out the good ones
         copy.close()
+        target.unlink(missing_ok=True)
+        raise
+    copy.close()
     for old in sorted(folder.glob("quiz-*.db"))[:-keep]:
         old.unlink()
     return target

@@ -129,6 +129,32 @@ class AppTest(unittest.TestCase):
             self.assertEqual({x["kind"] for x in pool}, kinds)
         self.assertEqual(len(self.api.questions()), own)                    # not copied to the teacher's own library
         self.assertRaises(ValueError, self.api.send_unique, topic, 4, ["-1"])       # the own library has no such topic
+        self.api.save_quiz(None, topic, 2, tasks[:4])
+        self.assertEqual(len(self.api.questions()), own)
+
+    def test_copy_of_a_standard_task(self):
+        task = self.api.standard()[0]
+        changed = {**task, "explanation": "mine"}
+        self.assertEqual(self.api.save_questions(None, "T", [task]), 1)
+        self.assertRaises(ValueError, self.api.save_questions, None, "T", [changed])        # not dropped silently
+        self.assertEqual(self.api.save_questions(None, "T", [task]), 0)
+
+    def test_own_library_filters_by_kind(self):
+        both = {"question": "Which?", "correct": ["a", "b"], "wrong": ["c", "d"], "explanation": "e"}
+        self.api.save_questions(None, "Mixed", [*self.q, both, {**both, "question": "And which?"}])
+        for kind, size in (("single", 6), ("multi", 2), ("", 8)):
+            self.members = {-1: 2}
+            self.assertIsNone(self.api.send_unique("Mixed", 1, ["-1"], False, kind)[0]["error"])
+            self.assertEqual(len(self.api.library()[0]["pool"]), size)
+
+    def test_quiz_numbers_are_never_reused_and_failed_save_changes_nothing(self):
+        qid = self.api.save_quiz(None, "Verbs", 1, self.q[:2])
+        self.api.delete_quiz(qid)
+        new = self.api.save_quiz(None, "Verbs", 1, self.q[:2])
+        self.assertGreater(new, qid)
+        self.api.publish(new, ["-1"])
+        self.assertRaises(ValueError, self.api.save_quiz, new, "Verbs", 1, self.q)
+        self.assertEqual(len(self.api.questions()), 2)
 
     def test_percent_and_key_in_errors(self):
         self.assertEqual((percent(.125), percent(2 / 3), percent(1)), ("13%", "67%", "100%"))

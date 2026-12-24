@@ -178,6 +178,7 @@ class Engine:
             CREATE TABLE IF NOT EXISTS attempt(quiz_id INT, user_id INT, chat_id INT, name TEXT, items TEXT, pos INT DEFAULT 0,
                 done INT DEFAULT 0, score REAL, PRIMARY KEY(quiz_id, user_id));
             CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, chat_id INT, text TEXT, sent_at TEXT);
+            CREATE TABLE IF NOT EXISTS last_quiz(id INTEGER);
             CREATE TABLE IF NOT EXISTS seen(update_id INTEGER PRIMARY KEY, at REAL);""")
         with self._tx():        # all or nothing: an interrupted upgrade starts again next time
             new_bank = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='question'").fetchone()
@@ -250,8 +251,14 @@ class Engine:
 
     def create(self, topic, pool, per_student):
         with self._tx():
-            return self.db.execute("INSERT INTO quiz(topic, per_student, pool) VALUES(?,?,?)",
-                                   (topic, min(per_student, len(pool)), json.dumps(pool))).lastrowid
+            # a number is never used twice, so old Telegram buttons of a deleted quiz cannot reach a new one
+            qid = 1 + self.db.execute("SELECT max(COALESCE((SELECT max(id) FROM quiz),0), COALESCE((SELECT max(id) FROM last_quiz),0),"
+                                      "COALESCE((SELECT max(quiz_id) FROM attempt),0))").fetchone()[0]
+            self.db.execute("DELETE FROM last_quiz")
+            self.db.execute("INSERT INTO last_quiz VALUES(?)", (qid,))
+            self.db.execute("INSERT INTO quiz(id, topic, per_student, pool) VALUES(?,?,?,?)",
+                            (qid, topic, min(per_student, len(pool)), json.dumps(pool)))
+            return qid
 
     def quiz(self, qid):
         with self.lock:
@@ -281,8 +288,8 @@ class Engine:
             self.db.execute("INSERT INTO post(quiz_id, chat_id, is_open, sent_at, confirmed) VALUES(?,?,1,?,0) "
                             "ON CONFLICT DO UPDATE SET is_open=1, confirmed=0", (qid, chat_id, now()))
             self.db.execute("UPDATE quiz SET status='published' WHERE id=?", (qid,))
-            q = self.quiz(qid)      # questions of the standard library are not copied to the teacher's own one
-            self.bank_add(q["topic"], [x for x in q["pool"] if self.standard.get(norm(x["question"])) != set(x["correct"])])
+            q = self.quiz(qid)
+            self.bank_add(q["topic"], q["pool"])
 
     def confirm(self, qid, chat_id):
         with self._tx():
@@ -297,7 +304,10 @@ class Engine:
     def withdraw(self, qid, chat_id):
         """Telegram refused the message: undo `publish`, so the quiz can be edited or deleted again."""
         with self._tx():
-            if self.db.execute("SELECT 1 FROM attempt WHERE quiz_id=? AND chat_id=?", (qid, chat_id)).fetchone():
+            tries = [d for (d,) in self.db.execute("SELECT done FROM attempt WHERE quiz_id=? AND chat_id=?", (qid, chat_id))]
+            if 0 in tries:          # somebody has just started from an older message: let them finish
+                return self.confirm(qid, chat_id)
+            if tries:
                 self.db.execute("UPDATE post SET is_open=0, confirmed=1 WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
                 return
             self.db.execute("DELETE FROM post WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
@@ -324,8 +334,11 @@ class Engine:
             return True
 
     # ----- question library -----
-    def bank_add(self, topic, pool):
-        """Add questions the teacher approved; ones already there are skipped. Returns how many were new."""
+    def bank_add(self, topic, pool, standard_too=False):
+        """Add questions the teacher approved; ones already there are skipped. Returns how many were new.
+        Untouched questions of the standard library stay out unless the teacher asked for a copy."""
+        if not standard_too:
+            pool = [q for q in pool if self.standard.get(norm(q["question"])) != (set(q["correct"]), set(q["wrong"]))]
         with self._tx():
             return sum(self.db.execute("INSERT OR IGNORE INTO question(topic, key, body, added_at) VALUES(?,?,?,?)",
                                        (topic, norm(q["question"]), json.dumps({**q, "flag": None}), now())).rowcount for q in pool)
@@ -425,7 +438,7 @@ class Engine:
             q = self.quiz(qid)
             if not q or not self.is_open(qid, chat_id):
                 return None
-            rnd = random.Random(f"{qid}:{uid}")
+            rnd = random.SystemRandom()     # the code and the library are public, so the order must not be predictable
             groups, n_multi = self._mix(q)
             taken = [frozenset(it["question"] for it in json.loads(raw)) for (raw,) in
                      self.db.execute("SELECT items FROM attempt WHERE quiz_id=?", (qid,))]

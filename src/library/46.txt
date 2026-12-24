@@ -5,7 +5,7 @@ Wait here, please. Your table ___ right now. | +is being prepared | -is preparin
 The winners ___ tomorrow morning. | +will be announced | -will announce | -will be announcing | -will announced | = The future passive is will be plus past participle.
 All the tickets ___, so we can't go to the show. | +have been sold | -have been sell | -have been selling | -has been sold | = Present Perfect Passive: have been + past participle; tickets is plural.
 When we got to the hotel, our room ___ yet, so we waited. | +hadn't been cleaned | -hadn't cleaned | -wasn't been cleaned | -hasn't been cleaned | = For something not done before a past moment, use had been plus past participle.
-I couldn't use the lift yesterday because it ___. | +was being repaired | -was repairing | -is being repaired | -was been repaired | = An action in progress in the past in the passive is was being plus past participle.
+I couldn't use the lift yesterday because it ___. Today it works again. | +was being repaired | -was repairing | -is being repaired | -was been repaired | = An action in progress in the past in the passive is was being plus past participle.
 Homework must ___ by Monday. | +be handed in | -hand in | -been handed in | -be handing in | = After a modal verb the passive is be plus past participle.
 This medicine should ___ in the fridge by the nurse. | +be kept | -keep | -be keep | -been kept | = After a modal verb the passive is be + past participle.
 The new library is going to ___ by the mayor next week. | +be opened | -open | -been opened | -be opening | = After going to, the passive is be plus past participle.
@@ -49,7 +49,7 @@ I'm tired of ___ like a little child. | +being treated | -treating | -be treated
 The match ___ if it rains heavily this afternoon. | +will be cancelled | -will cancel | -would be cancelled | -cancels | = In a first conditional, the passive result is will be plus past participle.
 Your order ___ to you within three days. | +will be delivered | -will deliver | -will be delivering | -is deliver | = The order receives the action, so use the future passive.
 Which sentences correctly say the same as "Someone cleans the pool daily"? Choose all that fit. | +The pool is cleaned daily. | +The pool gets cleaned daily. | -The pool is cleaning by daily. | -The pool cleaned daily by someone. | = The passive can be formed with be or get plus past participle.
-Which passive sentences about a newly built school are right? Choose all that fit. | +It was built last year. | +It is being painted now. | -It has opened by the minister. | -It will finished in May. | = Every passive needs a form of be before the past participle.
+Which passive sentences about a newly built school are right? Choose all that fit. | +It was built last year. | +It is being painted now. | -It has opened by the minister. | -It will finished in May. | = These passives need a form of be before the past participle.
 The letter ___ yesterday. Choose all that fit. | +was sent | +got sent | -has been sent | -was send | -is sent | = Yesterday needs a past form: was sent or got sent.
 The windows ___ by the storm last night. Choose all that fit. | +were broken | +got broken | -have been broken | -were broke | = Last night needs the past passive with the past participle broken.
 This shirt is dirty. It ___. Choose all that fit. | +needs washing | +needs to be washed | -needs to wash | -needs be washed | = After need, use -ing or to be plus past participle for a passive meaning.

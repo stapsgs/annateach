@@ -14,7 +14,7 @@ Grandpa is ___ a newspaper now. | +reading | -read | -reads | -readding | = Afte
 A: What are you doing? B: I ___ my shoes. | +am tying | -am tieing | -is tying | -tying | = Tie changes to tying, and I takes am.
 I can't talk now. I ___ my homework. | +am doing | -am do | -doing | -is doing | = After am, use the -ing form.
 Teo ___ TV now. He is at football practice. | +isn't watching | -aren't watching | -doesn't watching | -not watching | = The negative with he is isn't and the -ing form.
-We ___ a test today, so relax. | +aren't writing | -isn't writing | -don't writing | -not writing | = The negative with we is aren't and the -ing form.
+We ___ a test today, so relax. | +aren't doing | -isn't doing | -don't doing | -not doing | = The negative with we is aren't and the -ing form.
 I ___ listening to music now. The radio is off. | +am not | -isn't | -don't | -aren't | = The negative of I am is I am not.
 ___ your brother sleeping now? | +Is | -Are | -Does | -Do | = Your brother is he, so the question starts with Is.
 ___ you waiting for the bus at the moment? | +Are | -Is | -Do | -Am | = Questions with you start with Are.
@@ -74,7 +74,7 @@ Which short dialogues about what is happening are correct? Choose all that fit. 
 Which forms complete "My parents ___ the fence today"? Choose all that fit. | +are painting | +are not painting | -is painting | -painting | -are paint | = My parents is plural and needs are with -ing.
 Which forms complete "I ___ a jacket because it is warm"? Choose all that fit. | +am not wearing | +'m not wearing | -isn't wearing | -don't wearing | -not wearing | = The negative is am not or 'm not.
 Which pairs of verb and -ing form are correct? Choose all that fit. | +lie: lying | +die: dying | +begin: beginning | -open: openning | -visit: visitting | = Change ie to y, and double only after a stressed last syllable.
-Which sentences about a birthday party are correct? Think about: Present Continuous. Choose all that fit. | +Mum is cutting the cake. | +The guests are clapping. | -Dad is takeing photos. | -Grandma are pouring juice. | -The children is laughing. | = Check both the verb be and the -ing spelling.
+Which Present Continuous sentences about a birthday party are correct? Choose all that fit. | +Mum is cutting the cake. | +The guests are clapping. | -Dad is takeing photos. | -Grandma are pouring juice. | -The children is laughing. | = Check both the verb be and the -ing spelling.
 Which sentences have a mistake? Choose all that are wrong. | +She are helping me. | +They are siting on the floor. | -I'm looking for my pen. | -He's lying on the grass. | = She takes is, and sit doubles the t.
 Which sentences about future plans are correct? Choose all that fit. | +We are visiting Granny on Saturday. | +I'm meeting Jo after school tomorrow. | -We visiting Granny on Saturday. | -I'm meet Jo after school tomorrow. | = The Present Continuous can show a fixed plan, and needs be with -ing.
 Which questions with "Who" are correct? Choose all that fit. | +Who is using the computer? | +Who are you phoning? | -Who does using the computer? | -Who you are phoning? | = Use is or are before the -ing verb in Who questions.
