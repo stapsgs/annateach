@@ -4,6 +4,7 @@ from pathlib import Path
 import openpyxl
 from unittest.mock import Mock, patch
 import engine, models
+from engine import norm, problem_with
 from app import Api, only_one, percent, report_html
 from bot import ApiError
 
@@ -113,6 +114,21 @@ class AppTest(unittest.TestCase):
         self.broken = {-1}
         self.assertTrue(self.api.publish(qid, ["-1"])[0]["error"])
         self.api.delete_quiz(qid)
+
+    def test_standard_library_is_complete_and_can_be_sent_by_kind(self):
+        tasks = self.api.standard()
+        count = {}
+        for x in tasks:
+            self.assertIsNone(problem_with(x))
+            count[x["topic"], x["kind"]] = count.get((x["topic"], x["kind"]), 0) + 1
+        self.assertEqual((len(tasks), len({norm(x["question"]) for x in tasks}), len(count), set(count.values())), (5000, 5000, 100, {50}))
+        topic, own = tasks[0]["topic"], len(self.api.questions())
+        for kind, kinds in (("single", {"single"}), ("multi", {"multi"}), ("", {"single", "multi"})):
+            self.assertIsNone(self.api.send_unique(topic, 4, ["-1"], True, kind)[0]["error"])
+            pool = self.api.library()[0]["pool"]
+            self.assertEqual({x["kind"] for x in pool}, kinds)
+        self.assertEqual(len(self.api.questions()), own)                    # not copied to the teacher's own library
+        self.assertRaises(ValueError, self.api.send_unique, topic, 4, ["-1"])       # the own library has no such topic
 
     def test_percent_and_key_in_errors(self):
         self.assertEqual((percent(.125), percent(2 / 3), percent(1)), ("13%", "67%", "100%"))

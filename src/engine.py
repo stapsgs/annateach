@@ -79,6 +79,27 @@ def parse_own(text):
     return pool, problems
 
 
+def read_task(line):
+    """One task of the standard library: question | +right | -wrong | -wrong | -wrong | = explanation"""
+    question, *rest = [x.strip() for x in line.split("|")]
+    if not question or any(x[:1] not in ("+", "-", "=") for x in rest):
+        raise ValueError("expected: question | +right | -wrong | = explanation")
+    q = {"question": question, "correct": [x[1:].strip() for x in rest if x[0] == "+"],
+         "wrong": [x[1:].strip() for x in rest if x[0] == "-"],
+         "explanation": " ".join(x[1:].strip() for x in rest if x[0] == "="), "flag": None}
+    return {**q, "kind": "multi" if len(q["correct"]) > 1 else "single"}
+
+
+def read_library(folder):
+    """The standard library: [{id, level, topic, question, ...}] from topics.txt and NN.txt."""
+    out = []
+    for line in (folder / "topics.txt").read_text("utf-8").splitlines():
+        number, level, topic = line.split(" | ")
+        tasks = (folder / f"{number}.txt").read_text("utf-8").splitlines()
+        out += [{**read_task(t), "id": f"s{number}-{n}", "level": level, "topic": topic} for n, t in enumerate(tasks, 1)]
+    return out
+
+
 def generate(topic, n_single, n_multi, language="English", ask=ask_model, batch=4, max_calls=10,
              existing=(), progress=lambda done: True):
     """Return (accepted, rejected). Asks in small batches until the pool is full or calls run out."""
@@ -148,7 +169,7 @@ class NoFreeSet(Exception):
 class Engine:
     def __init__(self, path=":memory:"):
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=15)
-        self.lock, self.depth = threading.RLock(), 0
+        self.lock, self.depth, self.standard = threading.RLock(), 0, {}     # standard: question -> right answers
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS quiz(id INTEGER PRIMARY KEY, topic TEXT, per_student INT,
                 pool TEXT, status TEXT DEFAULT 'draft');
@@ -260,8 +281,8 @@ class Engine:
             self.db.execute("INSERT INTO post(quiz_id, chat_id, is_open, sent_at, confirmed) VALUES(?,?,1,?,0) "
                             "ON CONFLICT DO UPDATE SET is_open=1, confirmed=0", (qid, chat_id, now()))
             self.db.execute("UPDATE quiz SET status='published' WHERE id=?", (qid,))
-            q = self.quiz(qid)
-            self.bank_add(q["topic"], q["pool"])
+            q = self.quiz(qid)      # questions of the standard library are not copied to the teacher's own one
+            self.bank_add(q["topic"], [x for x in q["pool"] if self.standard.get(norm(x["question"])) != set(x["correct"])])
 
     def confirm(self, qid, chat_id):
         with self._tx():

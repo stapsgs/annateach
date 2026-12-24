@@ -10,7 +10,7 @@ if FROZEN and sys.platform == "darwin":     # a packaged app cannot rely on this
 from bot import ApiError, Bot, NotEnoughQuestions, SendUnknown, percent, num, telegram
 import engine, models, updater
 from version import VERSION
-from engine import Engine, generate, parse_own, problem_with, self_check, norm
+from engine import Engine, generate, norm, parse_own, problem_with, read_library, self_check
 
 HERE = Path(__file__).resolve().parent
 
@@ -98,6 +98,8 @@ class Api:
     def __init__(self, folder, connect=telegram, start=True):
         self._dir, self._connect = Path(folder), connect
         self._engine, self._bot, self._name = Engine(str(self._dir / "quiz.db")), None, ""
+        self._standard = read_library(HERE / "library")
+        self._engine.standard = {norm(q["question"]): set(q["correct"]) for q in self._standard}
         self._file = self._dir / "settings.json"
         self._cfg, self._code = {}, f"{random.SystemRandom().randrange(10**6):06}"
         if self._file.exists():
@@ -246,7 +248,12 @@ class Api:
 
     # ----- question library -----
     def questions(self):
+        """The teacher's own library."""
         return self._engine.bank()
+
+    def standard(self):
+        """The library that comes with the app. It never changes on this computer; an edited task is saved as the teacher's own."""
+        return self._standard
 
     def save_questions(self, i, topic, questions):
         """Add reviewed questions to the library, or replace one. Returns how many were new."""
@@ -265,10 +272,11 @@ class Api:
     def delete_question(self, i):
         self._engine.bank_delete(int(i))
 
-    def send_unique(self, topic, count, chats):
-        """One action: take every library question on the topic and send; each student gets their own set."""
+    def send_unique(self, topic, count, chats, standard=False, kind=""):
+        """One action: take every question on the topic (of one kind, or both) and send; each student gets their own set."""
         self._need_bot()
-        pool = [{k: v for k, v in q.items() if k not in ("id", "topic")} for q in self._engine.bank() if q["topic"] == topic]
+        pool = [{k: v for k, v in q.items() if k not in ("id", "topic", "level")}
+                for q in (self._standard if standard else self._engine.bank()) if q["topic"] == topic and kind in ("", q["kind"])]
         if not 1 <= int(count) <= len(pool):
             raise ValueError(f"По этой теме вопросов: {len(pool)}. Выберите число от 1 до {len(pool)}.")
         qid = self._engine.create(topic, pool, int(count))
@@ -661,7 +669,7 @@ def self_test():
     e = Engine(":memory:")
     q = e.create("t", [{"kind": "single", "question": "Q", "correct": ["a"], "wrong": ["b", "c"], "explanation": "", "flag": None}], 1)
     e.publish(q, 1)
-    assert e.start(q, 1, "x", 1) and all((HERE / f).exists() for f in ("ui.html", "help.html"))
+    assert e.start(q, 1, "x", 1) and all((HERE / f).exists() for f in ("ui.html", "help.html")) and read_library(HERE / "library")
 
 
 def window_test(folder):

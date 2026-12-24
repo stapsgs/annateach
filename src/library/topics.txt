@@ -1,0 +1,50 @@
+01 | A1 | Verb "to be": am, is, are
+02 | A1 | Personal and object pronouns
+03 | A1 | Possessives: my, mine, Anna's
+04 | A1 | Plural nouns
+05 | A1 | Articles: a, an, the
+06 | A1 | There is, there are; this, that, these, those
+07 | A1 | Present Simple
+08 | A1 | Present Continuous
+09 | A1 | Questions and question words
+10 | A1 | Can, could, may: ability, permission, requests
+11 | A2 | Present Simple or Present Continuous
+12 | A2 | Past Simple
+13 | A2 | Past Continuous
+14 | A2 | Past Simple or Past Continuous
+15 | A2 | Countable and uncountable nouns
+16 | A2 | Some, any, no, every and their compounds
+17 | A2 | Much, many, a lot of, few, little
+18 | A2 | Comparatives and superlatives
+19 | A2 | Adverbs: manner, frequency, position
+20 | A2 | Prepositions of time
+21 | A2 | Prepositions of place and movement
+22 | A2 | Future forms: will, going to, present tenses
+23 | A2 | Make, do, have, take, get: common phrases
+24 | A2 | Imperatives, suggestions and offers
+25 | B1 | Present Perfect
+26 | B1 | Present Perfect or Past Simple
+27 | B1 | Present Perfect Continuous
+28 | B1 | Past Perfect
+29 | B1 | Used to, would, be used to, get used to
+30 | B1 | Modals: obligation, advice, prohibition
+31 | B1 | Modals: possibility and deduction
+32 | B1 | Zero and first conditionals
+33 | B1 | Second conditional
+34 | B1 | Passive voice: present and past
+35 | B1 | Relative clauses
+36 | B1 | Gerund or infinitive
+37 | B1 | Reported speech: statements
+38 | B1 | Reported speech: questions and commands
+39 | B1 | Question tags and short answers
+40 | B1 | Articles: names, places, general meaning
+41 | B1 | Adjectives: -ed or -ing, word order
+42 | B1 | Too, enough, so, such
+43 | B1 | Linking words
+44 | B1 | Phrasal verbs
+45 | B2 | Third and mixed conditionals
+46 | B2 | Passive voice: all forms, have something done
+47 | B2 | Wish, if only, would rather, it's time
+48 | B2 | Subject-verb agreement
+49 | B2 | Verbs, adjectives and nouns with prepositions
+50 | B2 | Word formation

@@ -21,3 +21,5 @@ cd src && ../.venv/bin/python -m unittest                    # проверки
 ```
 
 Новая версия: опишите её в начале `CHANGELOG.md` и выполните `./release.sh 1.0.1`. GitHub сам соберёт и проверит версии для Mac и Windows и опубликует их, только если всё прошло успешно. Устройство бота описано в `CONCEPT.md`.
+
+Стандартная библиотека: `src/library` (50 тем, по 50 вопросов с одним и с несколькими ответами). После правок запустите `python tools/check_library.py`. Список тем составлен по оглавлениям открытых учебников: An English Grammar (Project Gutenberg), English in Use и English as an Additional Language (Wikibooks), The Grand Grammar Guide (LibreTexts). Сами вопросы написаны с помощью ИИ специально для AnnaTeach и проверены вторым проходом без ключа.
