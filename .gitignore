@@ -1,0 +1,15 @@
+# private or local: tokens, keys, students, results
+.env
+*.db
+settings.json
+config.json
+reports/
+backups/
+guide-ru.html
+# build
+.venv*/
+build/
+dist/
+__pycache__/
+*.spec
+.DS_Store

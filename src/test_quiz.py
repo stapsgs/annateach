@@ -1,0 +1,258 @@
+"""python3 -m unittest  - no network, no AI, no Telegram account needed."""
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+from bot import ApiError, Bot
+from engine import Engine, generate, problem_with, score_one, self_check
+
+TEACHER, GROUP, GROUP_B = 1, -1001234567890, -1009876543210
+
+
+def q(n, kind="single"):
+    correct = [f"right{n}"] if kind == "single" else [f"right{n}a", f"right{n}b"]
+    return {"kind": kind, "question": f"Q{n}?", "correct": correct, "wrong": [f"w{n}x", f"w{n}y"],
+            "explanation": "because", "flag": None}
+
+
+POOL = [q(i) for i in range(12)] + [q(i, "multi") for i in range(12, 20)]
+
+
+class FakeTelegram:
+    """Records calls and remembers the private message each student is looking at."""
+    def __init__(self):
+        self.calls, self.screens, self.owner, self.fail_edit = [], {}, {}, False
+
+    def __call__(self, method, **p):
+        self.calls.append((method, p))
+        if method == "editEphemeralMessageText":
+            if self.fail_edit:
+                raise ApiError("message not found")
+            self.screens[p["receiver_user_id"]] = p
+        elif "ephemeral_message_parameters" in p:
+            self.screens[self.owner[p["ephemeral_message_parameters"]["callback_query_id"]]] = p
+        for row in p.get("reply_markup", {}).get("inline_keyboard", []):
+            for b in row:
+                assert len(b["callback_data"].encode()) <= 64
+        assert len(p.get("text", "")) <= 4096
+        return {}
+
+
+class BotFlow(unittest.TestCase):
+    def setUp(self):
+        self.tg, self.engine = FakeTelegram(), Engine()
+        self.bot = Bot(self.tg, self.engine, TEACHER)
+        self.qid = self.engine.create("Biology", POOL, 5)
+        self.n = 0
+        self.addCleanup(self.engine.db.close)
+        for chat, title in ((GROUP, "7A"), (GROUP_B, "7B")):
+            self.membership(chat, title, "member", TEACHER)
+        self.tg.calls.clear()
+
+    def membership(self, chat, title, status, by):
+        self.bot.handle({"my_chat_member": {"chat": {"id": chat, "type": "supergroup", "title": title},
+                                            "from": {"id": by}, "new_chat_member": {"status": status}}})
+
+    def teacher_tap(self, action, chat=GROUP, uid=TEACHER):
+        self.bot.handle({"callback_query": {"id": "t", "from": {"id": uid, "first_name": "T"},
+                         "message": {"chat": {"id": TEACHER}}, "data": f"t:{action}:{self.qid}:{chat}"}})
+
+    def tap(self, uid, data, ephemeral=True, chat=GROUP):
+        self.n += 1
+        self.tg.owner[str(self.n)] = uid
+        msg = {"chat": {"id": chat}, **({"ephemeral_message_id": uid} if ephemeral else {"message_id": 7})}
+        self.bot.handle({"callback_query": {"id": str(self.n), "from": {"id": uid, "first_name": f"S{uid}"},
+                                            "message": msg, "data": data}})
+
+    def command(self, text, uid=TEACHER, chat="supergroup"):
+        self.bot.handle({"message": {"from": {"id": uid}, "chat": {"id": GROUP, "type": chat, "title": "7A"}, "text": text}})
+
+    def answer(self, uid, right):
+        for i, it in enumerate(self.engine.attempt(self.qid, uid)["items"]):
+            for o in it["correct"] if right else [next(x for x in range(9) if x not in it["correct"])]:
+                self.tap(uid, f"p:{self.qid}:{i}:{o}")
+
+    def test_one_post_thirty_students(self):
+        self.teacher_tap("publish")
+        students = range(10, 40)
+        for s in students:
+            self.tap(s, f"s:{self.qid}", ephemeral=False)
+        public = [p for m, p in self.tg.calls if m == "sendMessage" and p["chat_id"] != TEACHER and "ephemeral_message_parameters" not in p]
+        self.assertEqual(len(public), 1)
+        attempts = [self.engine.attempt(self.qid, s) for s in students]
+        self.assertEqual(len({str([i["question"] for i in a["items"]]) for a in attempts}), 30)
+        for a in attempts:
+            self.assertEqual(sum(i["kind"] == "multi" for i in a["items"]), 2)
+            self.assertEqual(len({i["question"] for i in a["items"]}), 5)
+        for s in students:
+            self.answer(s, right=s % 2 == 0)
+            self.tap(s, f"f:{self.qid}")
+        self.assertIn("Result: 5 / 5", self.tg.screens[10]["text"])
+        self.assertIn("Result: 0 / 5", self.tg.screens[11]["text"])
+        self.command(f"/results {self.qid}", chat="private")
+        self.assertEqual(self.tg.calls[-1][1]["chat_id"], TEACHER)
+        self.assertIn("S10: 5/5 (100%)", self.tg.calls[-1][1]["text"])
+
+    def test_key_is_not_shown_before_submit_and_answers_lock_after(self):
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.assertNotIn("because", str(self.tg.screens[10]))
+        self.tap(10, f"f:{self.qid}")                       # incomplete: must not submit
+        self.assertFalse(self.engine.attempt(self.qid, 10)["done"])
+        self.answer(10, right=False)
+        self.tap(10, f"f:{self.qid}")
+        self.answer(10, right=True)                         # too late
+        self.assertEqual(self.engine.attempt(self.qid, 10)["score"], 0)
+
+    def test_restart_resumes_and_lost_message_is_resent(self):
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.answer(10, right=True)
+        before = self.engine.attempt(self.qid, 10)
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.assertEqual(before, self.engine.attempt(self.qid, 10))
+        self.tg.fail_edit = True
+        self.tap(10, f"g:{self.qid}:0")
+        self.assertIn("ephemeral_message_parameters", self.tg.calls[-1][1])
+
+    def test_close_scores_unfinished_and_blocks_newcomers(self):
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.tap(10, f"p:{self.qid}:0:{self.engine.attempt(self.qid, 10)['items'][0]['correct'][0]}")
+        self.teacher_tap("close")
+        self.assertEqual(self.engine.attempt(self.qid, 10)["score"], 1)
+        self.tap(11, f"s:{self.qid}", ephemeral=False)
+        self.assertIsNone(self.engine.attempt(self.qid, 11))
+
+    def test_teacher_chooses_a_group_and_groups_are_independent(self):
+        self.command(f"/publish {self.qid}", chat="private")
+        rows = self.tg.calls[-1][1]["reply_markup"]["inline_keyboard"]
+        self.assertEqual([r[0]["text"] for r in rows], ["7A", "7B"])
+        self.teacher_tap("publish", GROUP)
+        self.tap(20, f"s:{self.qid}", ephemeral=False, chat=GROUP_B)      # not sent to 7B yet
+        self.assertIsNone(self.engine.attempt(self.qid, 20))
+        self.teacher_tap("publish", GROUP_B)
+        self.teacher_tap("publish", GROUP_B)                             # double tap: no second post
+        posts = [p["chat_id"] for m, p in self.tg.calls if "Start" in str(p.get("reply_markup"))]
+        self.assertEqual(posts, [GROUP, GROUP_B])
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.tap(20, f"s:{self.qid}", ephemeral=False, chat=GROUP_B)
+        self.teacher_tap("close", GROUP)
+        self.assertTrue(self.engine.attempt(self.qid, 10)["done"])
+        self.assertFalse(self.engine.attempt(self.qid, 20)["done"])
+        self.answer(20, right=True)
+        self.tap(20, f"f:{self.qid}", chat=GROUP_B)
+        self.assertEqual(self.engine.results(self.qid, GROUP_B)[0], [("S20", 5.0, 5)])
+        self.assertEqual([r[0] for r in self.engine.results(self.qid, GROUP)[0]], ["S10"])
+
+    def test_group_list_follows_membership(self):
+        self.membership(-5, "Stranger's", "member", by=99)
+        self.membership(GROUP_B, "7B", "kicked", by=99)
+        self.assertEqual(self.engine.groups(), [(GROUP, "7A")])
+        self.teacher_tap("publish")
+        self.bot.handle({"message": {"chat": {"id": GROUP}, "migrate_to_chat_id": -777}})
+        self.assertEqual(self.engine.groups(), [(-777, "7A")])
+        self.assertTrue(self.engine.is_open(self.qid, -777))
+
+    def test_new_accepts_a_question_count(self):
+        made = []
+        self.bot.make_draft = lambda *a: made.append(a)
+        with patch("bot.threading.Thread", lambda target, args, daemon: Mock(start=lambda: target(*args))):
+            for text in ("3 Present Perfect, B1", "Photosynthesis, grade 7", "0 Verbs", "11 Verbs"):
+                self.command("/new " + text, chat="private")
+        self.assertEqual(made, [("Present Perfect, B1", 3), ("Photosynthesis, grade 7", None)])
+
+    def test_counted_draft_gives_that_many_single_questions(self):
+        with patch("bot.generate", lambda topic, s, m, language: ([q(i) for i in range(s)] + [q(i, "multi") for i in range(m)], [])), \
+                patch("bot.self_check", lambda pool: pool):
+            self.bot.make_draft("Present Perfect", 3)
+        quiz = self.engine.quiz(self.qid + 1)
+        self.assertEqual((len(quiz["pool"]), quiz["per_student"]), (9, 3))
+        self.assertEqual({x["kind"] for x in quiz["pool"]}, {"single"})
+
+    def test_own_questions(self):
+        text = (Path(__file__).resolve().parent.parent / "present_perfect.txt").read_text("utf-8")
+        self.assertLess(len(text), 4096)                    # must fit in one Telegram message
+        self.command(text, chat="private")
+        self.qid += 1
+        quiz = self.engine.quiz(self.qid)
+        self.assertEqual((quiz["topic"], len(quiz["pool"]), quiz["per_student"]), ("Present Perfect", 9, 3))
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.answer(10, right=True)
+        self.tap(10, f"f:{self.qid}")
+        self.assertIn("Result: 3 / 3", self.tg.screens[10]["text"])
+
+    def test_own_questions_with_a_mistake_are_not_saved(self):
+        self.command("/own Verbs\nGood?\n+ a\n— b\n- c\n\nBad?\n- a\n- b\n- c", chat="private")
+        self.assertIn("question 2: single needs exactly 1 correct", self.tg.calls[-1][1]["text"])
+        self.assertIsNone(self.engine.quiz(self.qid + 1))
+
+    def test_late_tap_still_updates_the_screen(self):
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        real = self.tg.__call__
+        def late(method, **p):
+            if method == "answerCallbackQuery":
+                raise ApiError("query is too old")
+            return real(method, **p)
+        self.bot.api = late
+        self.tap(10, f"g:{self.qid}:1")
+        self.assertIn("Question 2 of 5", self.tg.screens[10]["text"])
+
+    def test_details_and_database_views(self):
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.answer(10, right=True)
+        self.tap(10, f"f:{self.qid}")
+        row, = self.engine.details(self.qid, GROUP)
+        self.assertEqual((row["student"], row["score"], row["questions"], len(row["answers"])), ("S10", 5, 5, 5))
+        for x in row["answers"]:
+            self.assertEqual((x["score"], sorted(x["chosen"].split("; "))), (1, sorted(x["correct"].split("; "))))
+        self.assertTrue(row["finished"])
+
+    def test_sent_quiz_cannot_be_edited_or_deleted(self):
+        self.assertTrue(self.engine.edit(self.qid, "New", POOL[:3], 5))
+        self.assertEqual(self.engine.quiz(self.qid)["per_student"], 3)
+        self.teacher_tap("publish")
+        self.assertFalse(self.engine.edit(self.qid, "X", POOL, 5))
+        self.assertFalse(self.engine.delete_draft(self.qid))
+
+    def test_students_cannot_use_teacher_commands(self):
+        for c in ("publish", "show", "results", "close"):
+            self.command(f"/{c} {self.qid}", uid=10)
+        self.assertEqual(self.tg.calls, [])
+        self.teacher_tap("publish", uid=10)
+        self.assertEqual(self.engine.posts(self.qid), [])
+
+
+class Rules(unittest.TestCase):
+    def test_scoring(self):
+        self.assertEqual(score_one("single", [1], [1]), 1)
+        self.assertEqual(score_one("single", [1], [0]), 0)
+        self.assertEqual(score_one("multi", [0, 1], [0]), .5)
+        self.assertEqual(score_one("multi", [0, 1], [0, 1, 2]), .5)
+        self.assertEqual(score_one("multi", [0, 1], [0, 1, 2, 3]), 0)
+
+    def test_bad_ai_output_is_rejected(self):
+        self.assertIsNone(problem_with(q(1)))
+        self.assertTrue(problem_with({**q(1), "correct": ["a", "b"]}))
+        self.assertTrue(problem_with({**q(1, "multi"), "correct": ["a"]}))
+        self.assertTrue(problem_with({**q(1), "wrong": ["Right1.", "z"]}))
+        self.assertTrue(problem_with(q(1), seen={"q1?"}))
+
+    def test_generation_stops_when_model_only_repeats_itself(self):
+        pool, rejected = generate("t", 3, 0, ask=lambda *a: {"questions": [q(1)]}, max_calls=5)
+        self.assertEqual((len(pool), len(rejected)), (1, 4))
+
+    def test_model_notes_are_not_answer_options(self):
+        raw = {**q(1), "wrong": ["saw", "--past simple; wrong tense", "see"]}
+        pool, _ = generate("t", 1, 0, ask=lambda *a: {"questions": [raw]})
+        self.assertEqual(pool[0]["wrong"], ["saw", "see"])
+
+    def test_self_check_flags_disagreement(self):
+        pool = self_check([q(1)], ask=lambda *a: {"true_letters": ["A", "B"]})
+        self.assertTrue(pool[0]["flag"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>AnnaTeach</title><meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#13212b);--side:light-dark(#a9dcf5,#0d3650);--ink:light-dark(#10222e,#eaf3f8);--mut:light-dark(#4b6270,#a3b8c4);--line:light-dark(#cfe0e9,#2c4252);--soft:light-dark(#eef7fb,#1b2d39);--btn:light-dark(#0b5f8a,#8fd3f5);--on:light-dark(#fff,#08202e);--bad:light-dark(#b52a14,#ff9a85)}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}body{margin:0;display:grid;grid-template-columns:210px minmax(0,1fr);background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+nav{background:var(--side);padding:22px 12px;display:flex;flex-direction:column;gap:4px}nav h1{font-size:21px;margin:0 10px 16px}
+nav button{background:none;color:var(--ink);text-align:left;font-weight:500}nav button[aria-current=page]{background:var(--bg)}
+#upbox{margin:auto 10px 10px;font-size:14px}#upbox:empty{margin-bottom:0}#upbox button{background:var(--btn);color:var(--on);width:100%;text-align:center;margin-top:6px}#upbox progress{width:100%}
+#status{margin:0 10px;font-size:13px}main{overflow:auto;padding:26px 30px 60px}
+h2{font-size:26px;margin:0 0 16px}h3{font-size:17px;margin:0 0 6px}p{margin:0 0 10px;max-width:70ch}.mut{color:var(--mut);font-size:14px}
+button{font:600 15px system-ui,"Segoe UI",sans-serif;border:0;border-radius:9px;padding:9px 15px;min-height:40px;background:var(--btn);color:var(--on);cursor:pointer}
+button.q{background:var(--soft);color:var(--ink);border:1px solid var(--line)}button.x{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--btn);outline-offset:2px}
+input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}input[type=checkbox]{width:20px;height:20px;flex:none}
+textarea{resize:vertical}label{display:block;margin-bottom:12px}label>span{display:block;font-weight:600;margin-bottom:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.row>select,.row>input{width:auto;flex:1 1 180px}
+.item{border-top:1px solid var(--line);padding:16px 0}.opt{display:flex;gap:10px;align-items:center;margin-bottom:7px}.chk{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.qq{background:var(--soft);border-radius:12px;padding:16px;margin-bottom:14px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+summary{cursor:pointer}details ul{margin:6px 0;padding-left:20px}.bad{color:var(--bad)}.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.grid{overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:6px}.grid table{border-collapse:separate;border-spacing:0;font-size:14px}.grid td,.grid th{border:0 solid var(--line);border-width:0 1px 1px 0;padding:6px 10px;vertical-align:top}.grid td{min-width:44px;max-width:320px}
+.grid th{position:sticky;top:0;background:var(--soft);padding:0;z-index:1}.grid th button{background:none;color:var(--ink);width:100%;text-align:left;font-size:14px;padding:6px 10px;white-space:nowrap;border-radius:0}.num{text-align:right;font-variant-numeric:tabular-nums}
+.ok{background:light-dark(#d9f2dd,#1d4a2c)}.part{background:light-dark(#fdeec2,#574718)}.no{background:light-dark(#fbd9d3,#5e2a22)}
+.help{max-width:76ch}.help h3{margin-top:26px}.help li{margin-bottom:5px}.help dt{font-weight:600}.help dd{margin:0 0 10px}code{font:.92em ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;user-select:all}a{color:var(--btn)}
+dialog{border:0;border-radius:14px;padding:24px;width:min(520px,92vw);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}
+#note{position:fixed;right:20px;bottom:20px;max-width:440px;background:var(--ink);color:var(--bg);border-radius:10px;padding:13px 17px;white-space:pre-line}#note:empty{display:none}
+</style></head><body>
+<nav><h1>AnnaTeach</h1><button data-v="ques">Вопросы</button><button data-v="lib">Тесты</button><button data-v="ai">Модели ИИ</button><button data-v="res">Результаты</button><button data-v="msg">Сообщения</button><button data-v="grp">Группы</button><button data-v="set">Настройки</button><button data-v="help">Помощь</button><div id="upbox"></div><div id="status" role="status"></div></nav>
+<main id="main"></main><dialog id="dlg"></dialog><div id="note" role="alert"></div>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],main=$('#main'),dlg=$('#dlg');
+// everything from Telegram or the database goes through esc()
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n=v=>String(Math.round(v*100)/100).replace('.',','),pc=v=>Math.round(v*100)+'%';
+let st={groups:[]},view='',ed=null,timer,fq='',fg='',ff='',byAns=false,so={i:null,d:1};
+const api=()=>window.pywebview.api;
+const note=t=>{$('#note').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#note').textContent='',8000)};
+const run=async(b,f)=>{if(b)b.disabled=true;try{return await f()}catch(e){note(e.message||String(e));}finally{if(b)b.disabled=false}};
+const summary=(r,ok)=>r.map(x=>x.error?`${x.group}: ${x.error}`:`${x.group}: ${ok}`).join('\n');
+const words={online:'Бот работает',connecting:'Подключение…',offline:'Нет связи с Telegram',conflict:'Бот уже запущен в другом месте','bad token':'Неверный токен бота','not set':'Бот не настроен'};
+async function refresh(){st=await api().state();$('#status').textContent=(words[st.status]||st.status)+(st.name?'\n@'+st.name:'')}
+// one group per send for now; the Python side already takes a list, so several groups only need checkboxes here
+let last='',lastPrompt='',seen='';
+const groupPick=()=>st.groups.length?`<label><span>Группа</span><select name="g">${st.groups.length>1?'<option value="">Выберите группу</option>':''}${st.groups.map(g=>`<option value="${esc(g.id)}" ${g.id===last?'selected':''}>${esc(g.title)}</option>`).join('')}</select></label>`:'<p>Групп пока нет. Добавьте бота в группу с аккаунта учителя.</p>';
+const picked=r=>{const v=$('[name=g]',r)?.value;if(v)last=v;return v?[v]:[]};
+function ask(html,ok,f){dlg.innerHTML=html+`<div class="row"><button id="ok">${ok}</button><button class="q" id="no">Отмена</button></div>`;$('#no',dlg).onclick=()=>dlg.close();$('#ok',dlg).onclick=e=>run(e.target,async()=>{if(await f()!==false)dlg.close()});dlg.showModal()}
+
+const views={
+async ques(){
+  const q=await api().questions(),topics=[...new Set(q.map(x=>x.topic))],opts=topics.map(t=>`<option value="${esc(t)}">${esc(t)} (${q.filter(x=>x.topic===t).length})</option>`).join('');
+  main.innerHTML=`<h2>Библиотека вопросов</h2><div class="row"><button id="uni">Отправить уникальный тест</button><button class="q" id="ai">Составить с ИИ</button><button class="q" id="add">Добавить вручную</button><button class="q" id="mk">Тест из отмеченных</button></div><div class="row"><select id="ft" aria-label="Тема"><option value="">Все темы</option>${opts}</select><input id="find" placeholder="Найти вопрос" aria-label="Поиск"></div><div id="list"></div>`;
+  const on=new Set(),draw=()=>{const f=$('#find').value.toLowerCase(),t=$('#ft').value,l=q.filter(x=>(!t||x.topic===t)&&[x.question,...x.correct,...x.wrong].join(' ').toLowerCase().includes(f));
+    $('#list').innerHTML=l.map(x=>`<div class="item"><label class="chk"><input type="checkbox" data-s="${x.id}" ${on.has(x.id)?'checked':''}> <b>${esc(x.question)}</b></label><p class="mut">${esc(x.topic)}. Верно: ${esc(x.correct.join('; '))}. Неверно: ${esc(x.wrong.join('; '))}</p><button class="q" data-e="${x.id}">Изменить</button> <button class="q x" data-d="${x.id}">Удалить</button></div>`).join('')||`<p>${q.length?'Ничего не найдено.':'Вопросов пока нет. Добавьте свои или сохраните тест, его вопросы попадут сюда.'}</p>`};
+  draw();$('#find').oninput=draw;$('#ft').onchange=draw;
+  $('#add').onclick=()=>edit({bank:true,id:null,topic:$('#ft').value,per_student:0,pool:[]});
+  $('#ai').onclick=async()=>{const m=await api().ai(),ch=[...m.local.filter(x=>x.installed).map(x=>['ollama',x.name,'на этом компьютере']),...m.cloud.filter(c=>c.ready).flatMap(c=>[...new Set([...(m.provider===c.id?[m.model]:[]),...c.models])].map(n=>[c.id,n,'платная']))];
+   if(!ch.length)return note('Нет доступных моделей. Скачайте модель или добавьте ключ в разделе «Модели ИИ».');
+   ask(`<h3>Составить вопросы с ИИ</h3><label><span>Что нужно?</span><textarea id="p" rows="5" placeholder="Например: Present Perfect, уровень B1. Предложение с пропуском ___ и глаголом в скобках, варианты ответа: формы глагола.">${esc(lastPrompt)}</textarea></label><label><span>Тема в библиотеке</span><input id="t" list="tl" value="${esc($('#ft').value)}"><datalist id="tl">${topics.map(t=>`<option value="${esc(t)}">`).join('')}</datalist></label><label><span>Модель</span><select id="m">${ch.map((c,i)=>`<option value="${i}" ${c[0]===m.provider&&c[1]===m.model?'selected':''}>${esc(c[1])}, ${c[2]}</option>`).join('')}</select></label><div class="row"><label style="flex:1"><span>Сколько вопросов</span><input id="c" type="number" min="1" max="30" value="9"></label><label style="flex:1"><span>Верных ответов</span><select id="k"><option value="">Один</option><option value="1">Несколько</option></select></label></div><p id="pr" class="mut" role="status">Чем точнее запрос, тем лучше вопросы. До сохранения вы их проверите.</p>`,'Составить',async()=>{
+    const topic=$('#t').value.trim(),mc=ch[$('#m').value];lastPrompt=$('#p').value;if(!topic){note('Введите тему.');return false}
+    const no=$('#no'),old=no.onclick;let stop=false;no.textContent='Остановить';no.onclick=()=>{stop=true;api().stop_generating();$('#pr').textContent='Останавливаю…'};
+    const t=setInterval(async()=>{const g=await api().generating();if(!stop&&$('#pr'))$('#pr').textContent=g.done<g.total?`Готово вопросов: ${g.done} из ${g.total}`:'Проверяю ответы…'},1000);
+    try{const r=await api().generate(lastPrompt,Number($('#c').value)||0,!!$('#k').value,mc.slice(0,2));edit({bank:true,id:null,topic,per_student:0,pool:r.pool,info:`Модель ${r.model}, ${r.seconds} с. Вопросов: ${r.pool.length}, из них отмечено при самопроверке: ${r.pool.filter(x=>x.flag).length}.`})}
+    finally{clearInterval(t);no.textContent='Отмена';no.onclick=old}})};
+  $('#mk').onclick=()=>{const p=q.filter(x=>on.has(x.id));if(!p.length)return note('Отметьте вопросы.');edit({id:null,topic:p[0].topic,per_student:Math.min(3,p.length),pool:p})};
+  $('#uni').onclick=()=>{if(!q.length)return note('Сначала добавьте вопросы.');ask(`<h3>Уникальный тест каждому ученику</h3><p>Каждый нажмёт Start и получит набор, которого нет ни у кого другого. Отдельные вопросы могут повторяться у разных учеников.</p><label><span>Тема</span><select id="t">${opts}</select></label><label><span>Вопросов каждому ученику</span><input id="c" type="number" min="1" value="3"></label>${groupPick()}`,'Отправить',async()=>{const g=picked(dlg);if(!g.length){note('Выберите группу.');return false}const r=await api().send_unique($('#t').value,Number($('#c').value)||0,g);note(summary(r,'отправлено'));if(r.every(x=>x.error))return false});const t=$('#ft').value;if(t)$('#t').value=t};
+  $('#list').onclick=e=>{const s=e.target.dataset;if(s.s)e.target.checked?on.add(+s.s):on.delete(+s.s);if(s.e){const x=q.find(y=>y.id==s.e);edit({bank:true,id:x.id,topic:x.topic,per_student:0,pool:[x]})};if(s.d)ask('<h3>Удалить вопрос из библиотеки?</h3><p>В готовых тестах и результатах он останется.</p>','Удалить',async()=>{await api().delete_question(s.d);views.ques()})};
+},
+async lib(){
+  const q=await api().library();
+  main.innerHTML=`<h2>Тесты</h2><div class="row"><button id="new">Новый тест</button><input id="find" placeholder="Найти по названию или вопросу" aria-label="Поиск"></div><div id="list"></div>`;
+  const draw=()=>{const f=$('#find').value.toLowerCase(),l=q.filter(x=>(x.topic+' '+x.pool.map(p=>p.question).join(' ')).toLowerCase().includes(f));
+    $('#list').innerHTML=l.map(x=>`<div class="item"><h3>${esc(x.topic)}</h3><p class="mut">Тест ${x.id}. Вопросов: ${x.pool.length}, каждому ученику: ${x.per_student}, разных наборов: ${x.sets}. ${x.posts.length?x.posts.map(p=>esc(p.title)+(p.open?' (открыт)':' (завершён)')).join(', '):'Черновик'}</p><div class="row" style="margin:0"><button data-a="pub" data-i="${x.id}">Отправить в группу</button>${x.status==='draft'?`<button class="q" data-a="edit" data-i="${x.id}">Изменить</button>`:''}<button class="q" data-a="copy" data-i="${x.id}">${x.status==='draft'?'Копия':'Открыть как копию'}</button>${x.status==='draft'?`<button class="q x" data-a="del" data-i="${x.id}">Удалить</button>`:''}</div></div>`).join('')||`<p>${q.length?'Ничего не найдено.':'Тестов пока нет. Создайте первый.'}</p>`};
+  draw();$('#find').oninput=draw;
+  $('#new').onclick=()=>edit({id:null,topic:'',per_student:3,pool:[]});
+  $('#list').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const x=q.find(y=>y.id==b.dataset.i),a=b.dataset.a;
+    if(a==='edit')edit(x);if(a==='copy')edit({...x,id:null,topic:x.topic+' (копия)'});
+    if(a==='del')ask(`<h3>Удалить черновик «${esc(x.topic)}»?</h3><p>Вернуть его будет нельзя.</p>`,'Удалить',async()=>{await api().delete_quiz(x.id);views.lib()});
+    if(a==='pub')ask(`<h3>Отправить «${esc(x.topic)}»</h3><p>Ученики сразу увидят сообщение с кнопкой Start. После отправки изменить тест нельзя.</p>${groupPick()}`,'Отправить',async()=>{const g=picked(dlg);if(!g.length){note('Выберите группу.');return false}note(summary(await api().publish(x.id,g),'отправлено'));views.lib()})}
+},
+async res(){
+  const q=(await api().library()).filter(x=>x.posts.length),gs=new Map();q.forEach(x=>x.posts.forEach(p=>gs.set(p.chat,p.title)));
+  const [r,t]=[await api().results(fq||null,fg||null),await api().table(fq||null,fg||null,byAns)];
+  main.innerHTML=`<h2>Результаты</h2><div class="row"><select id="fq" aria-label="Тест"><option value="">Все тесты</option>${q.map(x=>`<option value="${x.id}">${x.id}. ${esc(x.topic)}</option>`).join('')}</select><select id="fg" aria-label="Группа"><option value="">Все группы</option>${[...gs].map(([i,x])=>`<option value="${esc(i)}">${esc(x)}</option>`).join('')}</select><select id="mode" aria-label="Вид таблицы"><option value="">По ученикам</option><option value="1">Все ответы</option></select><input id="find" placeholder="Найти в таблице" aria-label="Поиск" value="${esc(ff)}"></div>
+  <div class="row"><button data-x="xlsx">Экспорт в Excel</button><button class="q" data-x="txt">Экспорт в TXT</button><button class="q" data-x="print">Печать</button><button class="q" id="rep">Подробный отчёт</button><button class="q" id="upd">Обновить</button></div>
+  <div class="grid" tabindex="0" aria-label="Таблица результатов"><table><thead><tr>${t.columns.map((c,i)=>`<th><button data-h="${i}">${esc(c)}<span></span></button></th>`).join('')}</tr></thead><tbody></tbody></table></div><p class="mut" id="cnt" style="margin-top:8px"></p>
+  <h3 style="margin-top:26px">Отправленные тесты</h3>${r.map(b=>`<div class="item"><h3>${esc(b.topic)}: ${esc(b.group)}</h3><p class="mut">Начали: ${b.students.length}. Закончили: ${b.finished}. Средний результат: ${b.average==null?'нет':pc(b.average)}. ${b.open?'Тест открыт.':'Тест завершён.'}</p>${b.hardest.length?`<p><b>Самые трудные:</b> ${b.hardest.map(h=>`${esc(h.question)} (${pc(h.share)} верно)`).join('; ')}</p>`:''}${b.open?`<button class="q" data-c="${esc(b.chat)}" data-i="${b.quiz}">Завершить тест в группе</button>`:''}</div>`).join('')||'<p>Пока ничего не отправлено.</p>'}`;
+  const C=t.columns,mark=i=>/^В\d+$/.test(C[i])||(byAns&&C[i]==='Балл'),cell=(v,i)=>v==null?'':C[i]==='%'?pc(v):typeof v==='number'?n(v):esc(v);
+  let rows=[];
+  const draw=()=>{const f=ff.toLowerCase();rows=t.rows.filter(x=>x.some(v=>String(v??'').toLowerCase().includes(f)));
+    if(so.i!=null&&so.i<C.length)rows.sort((a,b)=>{const x=a[so.i],y=b[so.i];if(x==null||y==null)return(x==null)-(y==null);return so.d*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ru',{numeric:true}))});
+    $('.grid tbody').innerHTML=rows.map(x=>`<tr>${x.map((v,i)=>`<td class="${typeof v==='number'?'num ':''}${mark(i)&&v!=null?(v>=1?'ok':v>0?'part':'no'):''}">${cell(v,i)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${C.length}">${t.rows.length?'Ничего не найдено.':'Пока никто не начал тест.'}</td></tr>`;
+    $('#cnt').textContent=`Строк: ${rows.length} из ${t.rows.length}. Нажмите на заголовок столбца, чтобы отсортировать.${byAns?'':' В1, В2… это баллы за вопросы ученика; сами вопросы смотрите в виде «Все ответы».'}`;
+    $$('[data-h]').forEach(b=>{const on=+b.dataset.h===so.i;b.lastChild.textContent=on?(so.d>0?' ▲':' ▼'):'';b.parentNode.ariaSort=on?(so.d>0?'ascending':'descending'):null})};
+  draw();$('#fq').value=fq;$('#fg').value=fg;$('#mode').value=byAns?'1':'';
+  $('#fq').onchange=e=>{fq=e.target.value;show('res')};$('#fg').onchange=e=>{fg=e.target.value;show('res')};$('#mode').onchange=e=>{byAns=!!e.target.value;so={i:null,d:1};show('res')};
+  $('#find').oninput=e=>{ff=e.target.value;draw()};$('#upd').onclick=()=>show('res');
+  $$('[data-h]').forEach(b=>b.onclick=()=>{const i=+b.dataset.h;so={i,d:so.i===i?-so.d:1};draw()});
+  $$('[data-x]').forEach(b=>b.onclick=()=>run(b,async()=>{const p=await api().export(b.dataset.x,C,rows);if(p)note(b.dataset.x==='print'?'Страница для печати открыта в браузере.':'Сохранено: '+p)}));
+  $('#rep').onclick=e=>run(e.target,async()=>note('Отчёт открыт в браузере.\n'+await api().report(fq||null,fg||null)));
+  $$('[data-c]').forEach(b=>b.onclick=()=>ask('<h3>Завершить тест в этой группе?</h3><p>Незаконченные работы будут оценены по уже данным ответам.</p>','Завершить',async()=>{await api().close_quiz(b.dataset.i,b.dataset.c);show('res')}));
+},
+async msg(){
+  const m=await api().messages();
+  main.innerHTML=`<h2>Сообщение в группу</h2><label><span>Текст</span><textarea id="t" rows="5" maxlength="4000"></textarea></label>${groupPick()}<div class="row"><button id="go">Отправить</button></div><p class="mut">Сообщение придёт от имени бота. Ответы учеников читайте в Telegram.</p><h3 style="margin-top:26px">Отправленные</h3>${m.map(x=>`<div class="item"><p class="mut">${esc(x.group)}, ${esc(x.at)}</p><div class="pre">${esc(x.text)}</div></div>`).join('')||'<p>Пока ничего не отправлено.</p>'}`;
+  $('#go').onclick=e=>run(e.target,async()=>{const g=picked(main);if(!g.length)return note('Выберите группу.');const text=$('#t').value,r=await api().send_message(text,g);await views.msg();note(summary(r,'отправлено'));if(r.some(x=>x.error))$('#t').value=text});
+},
+async grp(){
+  main.innerHTML=`<h2>Группы</h2>${st.groups.map(g=>`<div class="item"><h3>${esc(g.title)}</h3></div>`).join('')||'<p>Групп пока нет.</p>'}<h3 style="margin-top:22px">Как подключить ещё одну группу</h3><p>С аккаунта учителя добавьте бота ${st.name?'@'+esc(st.name):''} в группу. Если он уже там, напишите в группе /connect@${esc(st.name||'имя_бота')}. Групп может быть сколько угодно.</p><button class="q" id="upd">Обновить</button>`;
+  $('#upd').onclick=()=>show('grp');
+},
+async ai(){
+  const m=await api().ai(),on=(p,n)=>m.provider===p&&m.model===n;
+  main.innerHTML=`<h2>Модели ИИ</h2><p>Сейчас выбрана: <b>${esc(m.model||'нет')}</b></p>${m.error?`<p class="bad">${esc(m.error)}</p>`:''}
+  <h3 style="margin-top:24px">На этом компьютере, бесплатно</h3>${m.running?'':'<p>Для локальных моделей нужна бесплатная программа Ollama. Установите и запустите её.</p><button class="q" data-l="ollama">Открыть сайт Ollama</button>'}
+  <p class="mut">Память: ${m.ram||'?'} ГБ. Свободно на диске: ${m.free} ГБ.</p><div id="pull"></div>
+  ${m.local.map(x=>`<div class="item"><h3>${esc(x.name)}${on('ollama',x.name)?' (выбрана)':''}</h3><p class="mut">${n(x.size)} ГБ. ${esc(x.note)}${m.ram&&x.size*1.4>m.ram?' <span class="bad">Для этого компьютера, скорее всего, слишком большая.</span>':''}</p>${x.installed?`${on('ollama',x.name)?'':`<button data-u="${esc(x.name)}">Выбрать</button> <button class="q x" data-r="${esc(x.name)}">Удалить</button>`}`:`<button class="q" data-p="${esc(x.name)}" ${m.running?'':'disabled'}>Скачать</button>`}</div>`).join('')}
+  <div class="item"><label><span>Другая модель с ollama.com</span><input id="own" placeholder="название:размер"></label><button class="q" id="ownp" ${m.running?'':'disabled'}>Скачать</button></div>
+  <h3 style="margin-top:24px">Платные, через интернет</h3><p>Нужен ключ API: оплата идёт за каждый запрос. Подписка ChatGPT или Claude в него обычно не входит. Сервису отправляются запрос и тексты вопросов, но не данные учеников.</p>
+  ${m.cloud.map(c=>`<div class="item" data-cl="${c.id}"><h3>${esc(c.title)}${m.provider===c.id?' (выбрана)':''}</h3><label><span>Ключ API</span><input type="password" autocomplete="off" data-k placeholder="${c.ready?'Сохранён':''}"></label><div class="row"><button class="q" data-ks>${c.ready?'Заменить ключ':'Сохранить ключ'}</button>${c.ready?'<button class="q x" data-kd>Удалить ключ</button>':''}<button class="q" data-l="${c.id}">Где взять ключ</button></div>${c.ready?`<label><span>Модель</span><input data-m list="l${c.id}" value="${esc(m.provider===c.id?m.model:c.models[0])}"><datalist id="l${c.id}">${c.models.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label><button data-cu>Выбрать</button>`:''}</div>`).join('')}
+  <p class="mut">Выбор хранится в файле ${esc(m.file)}. Его можно изменить и вручную.</p>`;
+  const pick=(p,x)=>run(null,async()=>{await api().choose_model(p,x);await views.ai();note('Выбрана модель '+x)});
+  const watch=async()=>{const g=await api().pulling(),d=$('#pull');if(view!=='ai'||!d)return;
+    if(g.active){d.innerHTML=`<div class="qq"><p role="status">${g.stop?'Останавливаю':'Скачивается'} ${esc(g.model)}: ${g.total?`${n(g.done/1e9)} из ${n(g.total/1e9)} ГБ (${pc(g.done/g.total)})`:'подготовка'}</p><progress style="width:100%" max="1" ${g.total?`value="${g.done/g.total}"`:''}></progress><p></p><button class="q" id="ps">Остановить</button></div>`;$('#ps').onclick=()=>api().stop_pull();seen=g.model;setTimeout(watch,1000)}
+    else{if(g.error)d.innerHTML=`<p class="bad">${esc(g.model)}: ${esc(g.error)}</p>`;if(seen){const s=seen;seen='';if(!g.error){await views.ai();note(g.stop?'Скачивание остановлено.':`Модель ${s} скачана.`)}}}};
+  watch();
+  const get=(b,x)=>run(b,async()=>{await api().pull(x);seen=x;watch()});
+  $('#ownp').onclick=e=>get(e.target,$('#own').value);
+  main.onclick=e=>{if(view!=='ai')return;const b=e.target.closest('button');if(!b)return;const s=b.dataset,c=b.closest('[data-cl]');
+    if(s.p)get(b,s.p);if(s.u)pick('ollama',s.u);if(s.l)api().open_link(s.l);
+    if(s.r)ask(`<h3>Удалить модель ${esc(s.r)}?</h3><p>Место на диске освободится. Потом её можно скачать снова.</p>`,'Удалить',async()=>{await api().remove_model(s.r);views.ai()});
+    if('ks'in s)run(b,async()=>{const k=$('[data-k]',c).value;if(!k.trim())return note('Вставьте ключ.');await api().save_key(c.dataset.cl,k);await views.ai();note('Ключ проверен и сохранён.')});
+    if('kd'in s)ask('<h3>Удалить ключ?</h3>','Удалить',async()=>{await api().save_key(c.dataset.cl,'');views.ai()});
+    if('cu'in s)pick(c.dataset.cl,$('[data-m]',c).value)};
+},
+async help(){
+  const h=await api().help(),cmd=h.windows?'irm https://raw.githubusercontent.com/stapsgs/annateach/main/install.ps1 | iex':'curl -fsSL https://raw.githubusercontent.com/stapsgs/annateach/main/install.sh | bash';
+  main.innerHTML=`<div class="help"><h2>Помощь</h2><p>Версия ${esc(h.version)}</p><button class="q" id="chk">Проверить обновления</button>${h.html}<h3>Установка на другой компьютер</h3><p>Откройте ${h.windows?'PowerShell':'Терминал'} и выполните команду. Она же обновляет приложение:</p><p><code>${esc(cmd)}</code></p><p>Подробно, для Mac и Windows: <code>https://stapsgs.github.io/annateach/</code></p></div>`;
+  $('#chk').onclick=e=>run(e.target,async()=>{const u=await check();note(u.newer?`Доступна версия ${u.version}. Кнопка «Обновить» слева внизу.`:'У вас последняя версия.')});
+  $$('.help a').forEach(a=>a.onclick=e=>{const l=a.getAttribute('href');if(l.startsWith('#'))return;e.preventDefault();api().open_link(l)});
+},
+async set(){
+  main.innerHTML=`<h2>Настройки</h2>${st.name?'':'<p>Впервые здесь? Все шаги по порядку описаны в разделе «Помощь».</p>'}<label><span>Токен бота от @BotFather</span><input id="tok" type="password" autocomplete="off" placeholder="${st.name?'Сохранён. Оставьте пустым, чтобы не менять':''}"></label><label><span>ID учителя в Telegram</span><input id="tid" inputmode="numeric" value="${esc(st.teacher)}"></label>${st.name?'':'<p class="mut">Не знаете ID? Напишите боту в личный чат, вставьте токен выше и нажмите «Определить».</p><div class="row"><button class="q" id="who">Определить</button></div>'}<label><span>Язык вопросов от ИИ</span><select id="lang"><option value="English">Английский</option><option value="Russian">Русский</option></select></label><button id="save">Сохранить</button><p class="mut" style="margin-top:22px">База данных и отчёты хранятся на этом компьютере: ${esc(st.folder)}</p><p class="mut">Ученики могут отвечать, только пока приложение открыто и компьютер не спит.</p>`;
+  $('#lang').value=st.language;
+  if($('#who'))$('#who').onclick=e=>run(e.target,async()=>{const w=await api().find_teacher($('#tok').value);$('#tid').value=w.id;note(`Последним боту писал(а): ${w.name}. Если это учитель, нажмите «Сохранить».`)});
+  $('#save').onclick=e=>run(e.target,async()=>{await api().save_settings($('#tok').value,$('#tid').value,$('#lang').value);await refresh();await views.set();note('Сохранено. Бот @'+st.name+' подключён.')});
+}};
+
+function edit(x){
+  ed={bank:!!x.bank,info:x.info,id:x.id,topic:x.topic,per:x.per_student,qs:x.pool.map(p=>({question:p.question,explanation:p.explanation,flag:p.flag,o:[...p.correct.map(t=>({t,c:true})),...p.wrong.map(t=>({t,c:false}))]}))};
+  if(!ed.qs.length)add();view='edit';mark(ed.bank?'ques':'lib');drawEd();main.scrollTop=0}
+const add=()=>ed.qs.push({question:'',explanation:'',flag:null,o:[{t:'',c:true},{t:'',c:false},{t:'',c:false},{t:'',c:false}]});
+function drawEd(){
+  main.innerHTML=`<h2>${ed.bank?(ed.id?'Изменить вопрос':'Новые вопросы'):ed.id?'Черновик '+ed.id:'Новый тест'}</h2><label><span>${ed.bank?'Тема':'Название'}</span><input id="topic" value="${esc(ed.topic)}"></label>${ed.bank?'':`<label><span>Вопросов каждому ученику</span><input id="per" type="number" min="1" value="${ed.per}"></label>`}${ed.info?`<p><b>${esc(ed.info)}</b></p>`:''}<p class="mut">${ed.bank?(ed.id?'В уже созданных тестах вопрос останется прежним. ':'Исправьте или уберите лишние вопросы. В библиотеку они попадут после сохранения. '):'Каждый ученик получит свой набор из этих вопросов. '}Галочкой отметьте верный ответ; если верных несколько, отметьте все.</p>${ed.qs.map((q,i)=>`<div class="qq" data-q="${i}"><label><span>Вопрос ${i+1}</span><textarea rows="2" data-f="question">${esc(q.question)}</textarea></label>${q.flag?`<p class="bad">Проверьте ключ. При самопроверке ИИ ответил иначе: ${esc(q.flag.replace('AI check answered: ',''))}</p>`:''}${q.o.map((o,j)=>`<div class="opt"><input type="checkbox" data-c="${j}" ${o.c?'checked':''} aria-label="Верный ответ"><input data-o="${j}" value="${esc(o.t)}" aria-label="Вариант ${j+1}"><button class="q" data-rm="${j}" aria-label="Убрать вариант">✕</button></div>`).join('')}<label><span>Объяснение после ошибки</span><input data-f="explanation" value="${esc(q.explanation)}"></label><div class="row" style="margin:0">${q.o.length<8?'<button class="q" data-addo>Добавить вариант</button>':''}${ed.id&&ed.bank?'':'<button class="q x" data-rmq>Убрать вопрос</button>'}</div></div>`).join('')}<div class="row" ${ed.id&&ed.bank?'hidden style="display:none"':''}><button class="q" id="addq">Добавить вопрос</button><button class="q" id="paste">Вставить текстом</button></div><div class="row"><button id="save">${ed.bank?'Сохранить в библиотеку':'Сохранить'}</button><button class="q" id="back">Не сохранять</button></div>`;
+  $('#topic').oninput=e=>ed.topic=e.target.value;if(!ed.bank)$('#per').oninput=e=>ed.per=e.target.value;
+  $$('.qq').forEach(d=>{const q=ed.qs[d.dataset.q];
+    d.oninput=e=>{const s=e.target.dataset;if(s.f)q[s.f]=e.target.value;if(s.o)q.o[s.o].t=e.target.value;if(s.c)q.o[s.c].c=e.target.checked};
+    d.onclick=e=>{const s=e.target.dataset;if('rm'in s)q.o.splice(s.rm,1);else if('addo'in s)q.o.push({t:'',c:false});else if('rmq'in s)ed.qs.splice(d.dataset.q,1);else return;drawEd()}});
+  $('#addq').onclick=()=>{add();drawEd();$$('.qq').at(-1).querySelector('textarea').focus()};
+  $('#paste').onclick=()=>ask('<h3>Вставить вопросы текстом</h3><p>Знак + перед верным ответом, - перед неверным, = перед объяснением. Между вопросами пустая строка.</p><textarea id="t" rows="10"></textarea>','Добавить',async()=>{const p=await api().parse($('#t').value);ed.qs=ed.qs.filter(q=>q.question.trim()||q.o.some(o=>o.t.trim()));p.forEach(x=>ed.qs.push({question:x.question,explanation:x.explanation,flag:null,o:[...x.correct.map(t=>({t,c:true})),...x.wrong.map(t=>({t,c:false}))]}));drawEd()});
+  $('#save').onclick=e=>run(e.target,async()=>{const qs=ed.qs.map(q=>{const o=q.o.filter(x=>x.t.trim());return{question:q.question,explanation:q.explanation,flag:q.flag,correct:o.filter(x=>x.c).map(x=>x.t),wrong:o.filter(x=>!x.c).map(x=>x.t)}});if(ed.bank){const id=ed.id,k=await api().save_questions(id,ed.topic,qs);ed=null;await show('ques');return note(id?'Вопрос изменён.':`Добавлено вопросов: ${k}.${k<qs.length?` Уже были в библиотеке: ${qs.length-k}.`:''}`)}await api().save_quiz(ed.id,ed.topic,Number(ed.per)||0,qs);ed=null;await show('lib');note('Тест сохранён, вопросы добавлены в библиотеку.')});
+  $('#back').onclick=()=>{const v=ed.bank?'ques':'lib';ed=null;show(v)};
+}
+async function check(){const u=await api().check_update(),b=$('#upbox');
+  if(u.newer){b.innerHTML=`Доступна версия ${esc(u.version)}<button id="up">Обновить</button>`;$('#up').onclick=()=>ask(`<h3>Обновить до версии ${esc(u.version)}?</h3><div class="pre" style="margin-bottom:12px">${esc(u.notes.trim())}</div><p>Приложение закроется и откроется снова. Данные сохранятся${ed?', но несохранённые вопросы пропадут':''}. Пока идёт замена, бот минуту не отвечает ученикам.</p>`,'Обновить',async()=>{await api().update();progress()})}
+  return u}
+async function progress(){const g=await api().updating(),b=$('#upbox');
+  if(g.error){b.innerHTML='';note(g.error);check().catch(()=>{});return}
+  b.innerHTML={download:`Скачивается: ${g.total?pc(g.done/g.total):''}<progress max="1" ${g.total?`value="${g.done/g.total}"`:''}></progress>`,check:'Проверяю новую версию…',restart:'Перезапускаю…'}[g.step]||'Начинаю…';setTimeout(progress,500)}
+const mark=v=>$$('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+async function show(v){view=v;mark(v);await run(null,async()=>{await refresh();await views[v]()})}
+$('nav').onclick=e=>{const v=e.target.dataset.v;if(!v)return;if(ed)return ask('<h3>Выйти без сохранения?</h3><p>Изменения в тесте пропадут.</p>','Выйти',()=>{ed=null;show(v)});show(v)};
+let begun=false;const begin=async()=>{if(begun)return;begun=true;await refresh();show(st.status==='not set'?'set':'ques');setInterval(()=>refresh().catch(()=>{}),4000);const quiet=()=>{if(!$('#upbox').innerHTML)check().catch(()=>{})};quiet();setInterval(quiet,6*36e5)};
+window.pywebview?.api?.state?begin():window.addEventListener('pywebviewready',begin);
+}
+</script></body></html>

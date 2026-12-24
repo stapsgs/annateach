@@ -1,0 +1,415 @@
+"""Quiz engine: AI generation, validation, per-student variants, scoring. Standard library only."""
+import itertools, json, math, os, random, sqlite3, threading, time
+
+from models import DEFAULT, make_ask
+
+LETTERS = "ABCDEFGH"
+
+
+# ---------- AI ----------
+CURRENT = dict(DEFAULT)         # the desktop app replaces this with the teacher's choice
+
+
+def ask_model(prompt, schema, temperature=0.7):
+    return make_ask(**CURRENT)(prompt, schema, temperature)
+
+
+STRINGS = {"type": "array", "items": {"type": "string"}}
+GEN_SCHEMA = {"type": "object", "required": ["questions"], "properties": {"questions": {
+    "type": "array", "items": {"type": "object",
+        "required": ["question", "correct", "explanation", "wrong"], "additionalProperties": False,
+        "properties": {"question": {"type": "string"}, "correct": STRINGS, "explanation": {"type": "string"},
+                       "wrong": STRINGS}}}}, "additionalProperties": False}
+
+
+def now():
+    return time.strftime("%Y-%m-%d %H:%M")
+
+
+def norm(s):
+    return " ".join(str(s).lower().split()).strip(" .")
+
+
+def problem_with(q, seen=()):
+    """Return why a question is unusable, or None. The model is never trusted on structure."""
+    if q["kind"] not in ("single", "multi"):
+        return "unknown kind"
+    if not q["question"].strip() or len(q["question"]) > 500:
+        return "question empty or too long"
+    if norm(q["question"]) in seen:
+        return "duplicate question"
+    options = q["correct"] + q["wrong"]
+    if not 3 <= len(options) <= len(LETTERS):
+        return "needs 3-8 options"
+    if any(not o.strip() or len(o) > 200 for o in options):
+        return "option empty or too long"
+    if len({norm(o) for o in options}) != len(options):
+        return "duplicate options"
+    if q["kind"] == "single" and len(q["correct"]) != 1:
+        return "single needs exactly 1 correct"
+    if q["kind"] == "multi" and len(q["correct"]) < 2:
+        return "multi needs 2+ correct"
+    if not q["wrong"]:
+        return "no wrong options"
+    return None
+
+
+def parse_own(text):
+    """Teacher's own questions, separated by blank lines: question, '+ right', '- wrong', optional '= explanation'.
+    Return (pool, problems)."""
+    pool, problems, seen, blocks = [], [], set(), [[]]
+    for line in map(str.strip, text.splitlines()):
+        if line:
+            blocks[-1].append(line)
+        else:
+            blocks.append([])
+    for n, lines in enumerate(filter(None, blocks), 1):
+        def take(sign):
+            return [x[1:].strip() for x in lines if x[0] in sign]
+        q = {"question": "\n".join(x for x in lines if x[0] not in "+-–—="), "correct": take("+"),
+             "wrong": take("-–—"), "explanation": " ".join(take("=")), "flag": None}   # phones turn - into a dash
+        q["kind"] = "multi" if len(q["correct"]) > 1 else "single"
+        if why := problem_with(q, seen):
+            problems.append(f"question {n}: {why}")
+        seen.add(norm(q["question"]))
+        pool.append(q)
+    return pool, problems
+
+
+def generate(topic, n_single, n_multi, language="English", ask=ask_model, batch=4, max_calls=10,
+             existing=(), progress=lambda done: True):
+    """Return (accepted, rejected). Asks in small batches until the pool is full or calls run out."""
+    # `existing`: questions already in the library. `progress` is told how many are ready; returning False stops early.
+    pool, rejected, seen, calls = [], [], {norm(x) for x in existing}, 0
+    for kind, want in (("single", n_single), ("multi", n_multi)):
+        got = 0
+        rule = ("exactly 1 correct answer and 3 wrong answers" if kind == "single"
+                else "2 or 3 correct answers and 2 or 3 wrong answers; the question must say 'select all that apply'")
+        while got < want and calls < max_calls and progress(len(pool)):
+            calls += 1
+            avoid = "\n".join("- " + x for x in [*existing[-20:], *(q["question"] for q in pool)]) or "(none)"
+            out = ask(f"You write test questions for a teacher. The teacher asks for: {topic}\nLanguage: {language}\n"
+                      f"Write {min(batch, want - got)} questions, each with {rule}.\n"
+                      "Every wrong answer must be clearly false, every correct answer clearly true. "
+                      "Keep answers short, without letters or numbering. One-sentence explanation.\n"
+                      f"Do not repeat these questions:\n{avoid}", GEN_SCHEMA)
+            for raw in out.get("questions", []):
+                q = {**raw, "kind": kind, "flag": None}
+                for side in ("correct", "wrong"):       # small models add notes such as "--wrong tense" as extra options
+                    q[side] = [o for o in q[side] if not o.strip().startswith("--")]
+                why = problem_with(q, seen)
+                if why:
+                    rejected.append((why, q))
+                elif got < want:
+                    seen.add(norm(q["question"]))
+                    pool.append(q)
+                    got += 1
+    return pool, rejected
+
+
+def self_check(pool, ask=ask_model):
+    """The model answers each question without seeing the key; disagreement is flagged for the teacher."""
+    schema = {"type": "object", "required": ["true_letters"], "additionalProperties": False,
+              "properties": {"true_letters": {"type": "array", "items": {"type": "string"}}}}
+    for q in pool:
+        options = q["correct"] + q["wrong"]
+        random.Random(q["question"]).shuffle(options)
+        listing = "\n".join(f"{LETTERS[i]}. {o}" for i, o in enumerate(options))
+        how = "exactly one option is" if q["kind"] == "single" else "two or more options are"
+        out = ask(f"Answer the test question; {how} correct. Return the letters.\n\n{q['question']}\n{listing}",
+                  schema, 0)
+        picked = {options[LETTERS.index(l[0])] for l in out["true_letters"]
+                  if l and l[0] in LETTERS[:len(options)]}
+        q["flag"] = None if picked == set(q["correct"]) else "AI check answered: " + "; ".join(sorted(picked))
+    return pool
+
+
+# ---------- scoring ----------
+def score_one(kind, correct, chosen):
+    correct, chosen = set(correct), set(chosen)
+    if kind == "single":
+        return float(chosen == correct)
+    # each wrong pick cancels one right pick, so ticking everything does not pay
+    return max(0.0, (len(chosen & correct) - len(chosen - correct)) / len(correct))
+
+
+# ---------- storage + student attempts ----------
+class Engine:
+    def __init__(self, path=":memory:"):
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.lock = threading.RLock()
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS quiz(id INTEGER PRIMARY KEY, topic TEXT, per_student INT,
+                pool TEXT, status TEXT DEFAULT 'draft');
+            CREATE TABLE IF NOT EXISTS grp(chat_id INTEGER PRIMARY KEY, title TEXT, active INT DEFAULT 1);
+            CREATE TABLE IF NOT EXISTS post(quiz_id INT, chat_id INT, is_open INT DEFAULT 1, PRIMARY KEY(quiz_id, chat_id));
+            CREATE TABLE IF NOT EXISTS attempt(quiz_id INT, user_id INT, chat_id INT, name TEXT, items TEXT, pos INT DEFAULT 0,
+                done INT DEFAULT 0, score REAL, PRIMARY KEY(quiz_id, user_id));
+            CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, chat_id INT, text TEXT, sent_at TEXT);""")
+        new_bank = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='question'").fetchone()
+        self.db.execute("""CREATE TABLE IF NOT EXISTS question(id INTEGER PRIMARY KEY, topic TEXT, key TEXT UNIQUE,
+            body TEXT, added_at TEXT)""")
+        self._upgrade()
+        if new_bank:
+            for q in self.library():
+                if q["status"] != "draft":
+                    self.bank_add(q["topic"], q["pool"])
+
+    def _upgrade(self):
+        """Add what older quiz.db files lack, then (re)create the readable views `result` and `answer`."""
+        with self.lock, self.db:
+            for table, column in (("post", "sent_at"), ("attempt", "started_at"), ("attempt", "finished_at")):
+                if column not in [c[1] for c in self.db.execute(f"PRAGMA table_info({table})")]:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+            for qid, uid, raw in self.db.execute("SELECT quiz_id, user_id, items FROM attempt WHERE done=1").fetchall():
+                items = json.loads(raw)
+                if any("score" not in it for it in items):
+                    for it in items:
+                        it["score"] = score_one(it["kind"], it["correct"], it["chosen"])
+                    self.db.execute("UPDATE attempt SET items=? WHERE quiz_id=? AND user_id=?", (json.dumps(items), qid, uid))
+            self.db.execute("DROP VIEW IF EXISTS result")
+            self.db.execute("""CREATE VIEW result AS SELECT a.quiz_id, q.topic, a.chat_id, g.title AS group_title, a.user_id,
+                a.name AS student, a.score, json_array_length(a.items) AS questions, a.done, a.started_at, a.finished_at
+                FROM attempt a JOIN quiz q ON q.id=a.quiz_id LEFT JOIN grp g ON g.chat_id=a.chat_id""")
+            self.db.execute("DROP VIEW IF EXISTS answer")
+            self.db.execute("""CREATE VIEW answer AS SELECT a.quiz_id, a.chat_id, a.user_id, a.name AS student, i.key+1 AS number,
+                json_extract(i.value,'$.question') AS question,
+                (SELECT group_concat(json_extract(i.value,'$.options['||c.value||']'),'; ')
+                    FROM json_each(i.value,'$.chosen') c) AS chosen,
+                (SELECT group_concat(json_extract(i.value,'$.options['||c.value||']'),'; ')
+                    FROM json_each(i.value,'$.correct') c) AS correct,
+                json_extract(i.value,'$.score') AS score FROM attempt a, json_each(a.items) i""")
+
+    def create(self, topic, pool, per_student):
+        with self.lock, self.db:
+            return self.db.execute("INSERT INTO quiz(topic, per_student, pool) VALUES(?,?,?)",
+                                   (topic, min(per_student, len(pool)), json.dumps(pool))).lastrowid
+
+    def quiz(self, qid):
+        with self.lock:
+            r = self.db.execute("SELECT topic, per_student, pool, status FROM quiz WHERE id=?", (qid,)).fetchone()
+        return r and {"id": qid, "topic": r[0], "per_student": r[1], "pool": json.loads(r[2]), "status": r[3]}
+
+    # groups: Telegram has no "list my groups" call, so the bot remembers them
+    def save_group(self, chat_id, title, active=True):
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO grp VALUES(?,?,?) ON CONFLICT(chat_id) DO UPDATE SET "
+                            "title=excluded.title, active=excluded.active", (chat_id, title, active))
+
+    def groups(self):
+        with self.lock:
+            return self.db.execute("SELECT chat_id, title FROM grp WHERE active=1 ORDER BY title").fetchall()
+
+    def move_group(self, old, new):
+        """Telegram changes a group's id when it is upgraded to a supergroup."""
+        with self.lock, self.db:
+            for table in ("grp", "post", "attempt"):
+                self.db.execute(f"UPDATE OR IGNORE {table} SET chat_id=? WHERE chat_id=?", (new, old))
+            self.db.execute("DELETE FROM grp WHERE chat_id=?", (old,))
+
+    def publish(self, qid, chat_id):
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO post(quiz_id, chat_id, is_open, sent_at) VALUES(?,?,1,?) "
+                            "ON CONFLICT DO UPDATE SET is_open=1", (qid, chat_id, now()))
+            self.db.execute("UPDATE quiz SET status='published' WHERE id=?", (qid,))
+            q = self.quiz(qid)
+            self.bank_add(q["topic"], q["pool"])
+
+    def posts(self, qid):
+        """[(chat_id, group title, is_open)] for every group this quiz was sent to."""
+        with self.lock:
+            return self.db.execute("SELECT p.chat_id, COALESCE(g.title, p.chat_id), p.is_open FROM post p "
+                                   "LEFT JOIN grp g USING(chat_id) WHERE quiz_id=? ORDER BY 2", (qid,)).fetchall()
+
+    def is_open(self, qid, chat_id):
+        return any(c == chat_id and o for c, _, o in self.posts(qid))
+
+    def drop(self, qid, number):
+        """Teacher removes question `number` (1-based) while the quiz is still a draft."""
+        with self.lock, self.db:
+            q = self.quiz(qid)
+            if not q or q["status"] != "draft" or not 1 <= number <= len(q["pool"]) or len(q["pool"]) == 1:
+                return False
+            q["pool"].pop(number - 1)
+            self.db.execute("UPDATE quiz SET pool=?, per_student=? WHERE id=?",
+                            (json.dumps(q["pool"]), min(q["per_student"], len(q["pool"])), qid))
+            return True
+
+    # ----- question library -----
+    def bank_add(self, topic, pool):
+        """Add questions the teacher approved; ones already there are skipped. Returns how many were new."""
+        with self.lock, self.db:
+            return sum(self.db.execute("INSERT OR IGNORE INTO question(topic, key, body, added_at) VALUES(?,?,?,?)",
+                                       (topic, norm(q["question"]), json.dumps({**q, "flag": None}), now())).rowcount for q in pool)
+
+    def bank(self):
+        with self.lock:
+            return [{**json.loads(b), "id": i, "topic": t} for i, t, b in
+                    self.db.execute("SELECT id, topic, body FROM question ORDER BY topic, id")]
+
+    def bank_edit(self, i, topic, q):
+        with self.lock, self.db:
+            self.db.execute("UPDATE question SET topic=?, key=?, body=? WHERE id=?", (topic, norm(q["question"]), json.dumps(q), i))
+
+    def bank_delete(self, i):
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM question WHERE id=?", (i,))
+
+    # ----- unique sets -----
+    @staticmethod
+    def _mix(q):
+        """The pool by kind, and how many multi questions each student gets (equal for all, so sets are comparable)."""
+        groups = {k: [x for x in q["pool"] if x["kind"] == k] for k in ("single", "multi")}
+        return groups, round(q["per_student"] * len(groups["multi"]) / len(q["pool"]))
+
+    def possible_sets(self, qid):
+        q = self.quiz(qid)
+        groups, n_multi = self._mix(q)
+        return math.comb(len(groups["multi"]), n_multi) * math.comb(len(groups["single"]), q["per_student"] - n_multi)
+
+    def attempts_outside(self, qid, chats):
+        """Sets already taken in other groups."""
+        with self.lock:
+            return sum(c not in chats for (c,) in self.db.execute("SELECT chat_id FROM attempt WHERE quiz_id=?", (qid,)))
+
+    # ----- used by the desktop app -----
+    def library(self):
+        with self.lock:
+            ids = [i for (i,) in self.db.execute("SELECT id FROM quiz ORDER BY id DESC")]
+        return [{**self.quiz(i), "posts": [{"chat": c, "title": str(t), "open": bool(o)} for c, t, o in self.posts(i)]} for i in ids]
+
+    def edit(self, qid, topic, pool, per_student):
+        """Replace a draft. A quiz that was already sent never changes, so results stay true."""
+        with self.lock, self.db:
+            return self.db.execute("UPDATE quiz SET topic=?, pool=?, per_student=? WHERE id=? AND status='draft'",
+                                   (topic, json.dumps(pool), min(per_student, len(pool)), qid)).rowcount == 1
+
+    def delete_draft(self, qid):
+        with self.lock, self.db:
+            return self.db.execute("DELETE FROM quiz WHERE id=? AND status='draft'", (qid,)).rowcount == 1
+
+    def log_message(self, chat_id, text):
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO message(chat_id, text, sent_at) VALUES(?,?,?)", (chat_id, text, now()))
+
+    def messages(self, limit=30):
+        with self.lock:
+            return self.db.execute("SELECT COALESCE(g.title, m.chat_id), m.text, m.sent_at FROM message m "
+                                   "LEFT JOIN grp g USING(chat_id) ORDER BY m.id DESC LIMIT ?", (limit,)).fetchall()
+
+    def details(self, qid, chat_id):
+        """Every student of one group with every answer, best result first."""
+        cols = ("user", "student", "score", "questions", "done", "started", "finished")
+        with self.lock:
+            rows = [dict(zip(cols, r)) for r in self.db.execute(
+                "SELECT user_id, student, score, questions, done, started_at, finished_at FROM result "
+                "WHERE quiz_id=? AND chat_id=? ORDER BY done DESC, score DESC, student", (qid, chat_id))]
+            for row in rows:
+                row["answers"] = [dict(zip(("question", "chosen", "correct", "score"), r)) for r in self.db.execute(
+                    "SELECT question, chosen, correct, score FROM answer WHERE quiz_id=? AND chat_id=? AND user_id=? "
+                    "ORDER BY number", (qid, chat_id, row["user"]))]
+        return rows
+
+    def attempt(self, qid, uid):
+        with self.lock:
+            r = self.db.execute("SELECT name, items, pos, done, score, chat_id FROM attempt WHERE quiz_id=? AND user_id=?",
+                                (qid, uid)).fetchone()
+        return r and {"name": r[0], "items": json.loads(r[1]), "pos": r[2], "done": bool(r[3]), "score": r[4],
+                      "chat_id": r[5]}
+
+    def start(self, qid, uid, name, chat_id):
+        """Create this student's own variant, or resume the existing one."""
+        with self.lock, self.db:
+            if a := self.attempt(qid, uid):
+                return a
+            q = self.quiz(qid)
+            if not q or not self.is_open(qid, chat_id):
+                return None
+            rnd = random.Random(f"{qid}:{uid}")
+            groups, n_multi = self._mix(q)
+            taken = [frozenset(it["question"] for it in json.loads(raw)) for (raw,) in
+                     self.db.execute("SELECT items FROM attempt WHERE quiz_id=?", (qid,))]
+            chosen = self._fresh_set(groups, q["per_student"] - n_multi, n_multi, taken, rnd)
+            items = []
+            for x in chosen:
+                options = x["correct"] + x["wrong"]
+                rnd.shuffle(options)
+                items.append({"kind": x["kind"], "question": x["question"], "options": options,
+                              "correct": [options.index(c) for c in x["correct"]],
+                              "explanation": x["explanation"], "chosen": []})
+            self.db.execute("INSERT INTO attempt(quiz_id, user_id, name, items, chat_id, started_at) VALUES(?,?,?,?,?,?)",
+                            (qid, uid, name, json.dumps(items), chat_id, now()))
+            return self.attempt(qid, uid)
+
+    @staticmethod
+    def _fresh_set(groups, n_single, n_multi, taken, rnd):
+        """A set no other student has, sharing as few questions as possible with the sets already taken."""
+        used = set(taken)
+
+        def cost(chosen):
+            s = frozenset(x["question"] for x in chosen)
+            shared = [len(s & t) for t in taken]
+            return s in used, max(shared, default=0), sum(shared)
+        tries = [rnd.sample(groups["single"], n_single) + rnd.sample(groups["multi"], n_multi) for _ in range(200 if taken else 1)]
+        best = min(tries, key=cost)
+        if cost(best)[0]:       # few free sets are left: look through all of them (bounded; repeats only if none is free)
+            every = (list(a + b) for a in itertools.combinations(groups["single"], n_single)
+                     for b in itertools.combinations(groups["multi"], n_multi))
+            best = next((c for c in itertools.islice(every, 100000) if not cost(c)[0]), best)
+        return best
+
+    def act(self, qid, uid, action, item=None, option=None):
+        """Apply a tap: 'pick', 'go' or 'submit'. Returns the attempt, or None if it cannot be changed."""
+        with self.lock, self.db:
+            a = self.attempt(qid, uid)
+            if not a or a["done"] or not self.is_open(qid, a["chat_id"]):
+                return None
+            if action == "pick" and 0 <= item < len(a["items"]) and 0 <= option < len(a["items"][item]["options"]):
+                it = a["items"][item]
+                if it["kind"] == "single":
+                    it["chosen"] = [option]
+                else:
+                    it["chosen"] = sorted(set(it["chosen"]) ^ {option})
+                a["pos"] = item
+            elif action == "go" and 0 <= item < len(a["items"]):
+                a["pos"] = item
+            elif action == "submit" and all(it["chosen"] for it in a["items"]):
+                self._finish(a)
+            else:
+                return a
+            self._save(qid, uid, a)
+            return a
+
+    def _finish(self, a):
+        a["done"] = True
+        for it in a["items"]:
+            it["score"] = score_one(it["kind"], it["correct"], it["chosen"])
+        a["score"] = sum(it["score"] for it in a["items"])
+
+    def _save(self, qid, uid, a):
+        self.db.execute("UPDATE attempt SET items=?, pos=?, done=?, score=?, finished_at=? WHERE quiz_id=? AND user_id=?",
+                        (json.dumps(a["items"]), a["pos"], a["done"], a["score"], now() if a["done"] else None, qid, uid))
+
+    def close(self, qid, chat_id):
+        """Stop the quiz in one group; unfinished attempts are scored on what was answered."""
+        with self.lock, self.db:
+            for (uid,) in self.db.execute("SELECT user_id FROM attempt WHERE quiz_id=? AND chat_id=? "
+                                             "AND done=0", (qid, chat_id)).fetchall():
+                a = self.attempt(qid, uid)
+                self._finish(a)
+                self._save(qid, uid, a)
+            self.db.execute("UPDATE post SET is_open=0 WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
+
+    def results(self, qid, chat_id):
+        with self.lock:
+            rows = self.db.execute("SELECT user_id FROM attempt WHERE quiz_id=? AND chat_id=?",
+                                   (qid, chat_id)).fetchall()
+            attempts = [self.attempt(qid, u) for (u,) in rows]
+        table = sorted(((a["name"], a["score"] if a["done"] else None, len(a["items"])) for a in attempts),
+                       key=lambda r: (r[1] is None, -(r[1] or 0), r[0]))
+        stats = {}
+        for a in attempts:
+            for it in a["items"] if a["done"] else []:
+                stats.setdefault(it["question"], []).append(score_one(it["kind"], it["correct"], it["chosen"]))
+        hardest = sorted((sum(v) / len(v), len(v), q) for q, v in stats.items())
+        return table, hardest

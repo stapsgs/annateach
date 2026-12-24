@@ -1,0 +1,189 @@
+"""The desktop app without a window, network or real token."""
+import io, json, stat, sys, tempfile, time, unittest
+from pathlib import Path
+import openpyxl
+from unittest.mock import Mock, patch
+import engine, models
+from app import Api, report_html
+from bot import ApiError
+
+
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.sent, self.broken, self.members = [], set(), {}
+
+        def connect(token):
+            def call(method, **p):
+                if token == "bad":
+                    raise ApiError("Unauthorized")
+                if method == "getMe":
+                    return {"username": "testbot"}
+                if method == "sendMessage":
+                    if p["chat_id"] in self.broken:
+                        raise ApiError("Forbidden: bot was kicked from the group chat")
+                    self.sent.append((p["chat_id"], p["text"]))
+                if method == "getChatMemberCount":
+                    return self.members.get(p["chat_id"], 3)
+                return []
+            return call
+        with patch("app.Bot.run", lambda self: None):
+            self.api = Api(self.tmp.name, connect)
+            self.api.save_settings("good", "1", "English")
+        self.engine = self.api._engine
+        self.addCleanup(self.engine.db.close)
+        for c, t in ((-1, "7A"), (-2, "7B"), (-3, "7C")):
+            self.engine.save_group(c, t)
+        self.q = [{"question": f"Q{i}?", "correct": ["yes"], "wrong": ["no", "maybe"], "explanation": "e"} for i in range(6)]
+
+    def test_send_to_many_groups_and_report(self):
+        qid = self.api.save_quiz(None, "Verbs", 2, self.q)
+        self.broken = {-2}
+        res = self.api.publish(qid, ["-1", "-2", "-3", "-1"])
+        self.assertEqual([(r["group"], bool(r["error"])) for r in res], [("7A", False), ("7B", True), ("7C", False)])
+        self.assertTrue(self.api.publish(qid, ["-1"])[0]["error"])            # already open
+        self.assertEqual([c for c, _ in self.sent], [-1, -3])
+        for uid, chat, name in ((10, -1, "<b>Ann</b>"), (11, -3, "=cmd()")):
+            a = self.engine.start(qid, uid, name, chat)
+            for i, it in enumerate(a["items"]):
+                right = it["correct"][0]
+                self.engine.act(qid, uid, "pick", i, right if uid == 10 else (right + 1) % 3)
+            self.engine.act(qid, uid, "submit")
+        blocks = [b for b in self.api.results(qid) if b["students"]]
+        self.assertEqual([(b["group"], b["average"]) for b in blocks], [("7A", 1), ("7C", 0)])
+        self.assertEqual(len(self.api.results(qid, "-3")), 1)
+        page = report_html(blocks)
+        self.assertIn("&lt;b&gt;Ann", page)
+        self.assertNotIn("<b>Ann", page)
+        with patch("app.webbrowser.open"):
+            self.assertTrue(Path(self.api.report()).exists())
+            t = self.api.table(qid)
+            self.assertEqual(t["columns"][3:8], ["Балл", "Из", "%", "В1", "В2"])
+            self.assertEqual([r[3:8] for r in t["rows"]], [[2, 2, 1, 1, 1], [0, 2, 0, 0, 0]])
+            printed = Path(self.api.export("print", t["columns"], t["rows"])).read_text("utf-8")
+            self.assertIn("&lt;b&gt;Ann", printed)
+            text = Path(self.api.export("txt", t["columns"], t["rows"])).read_text("utf-8-sig")
+            self.assertIn("100%", text.splitlines()[2])
+            sheet = openpyxl.load_workbook(self.api.export("xlsx", t["columns"], t["rows"])).active
+        self.assertEqual((sheet["A3"].value, sheet["A3"].data_type), ("=cmd()", "s"))
+        self.assertEqual((sheet["F2"].value, sheet["F2"].number_format), (1, "0%"))
+        self.assertEqual(len(self.api.table(qid, None, True)["rows"]), 4)
+        self.assertEqual(self.api.table(qid, "-1", True)["rows"][0][4:], ["yes", "yes", 1])
+        self.assertRaises(ValueError, self.api.export, "txt", t["columns"], [])
+
+    def test_save_dialog_can_be_cancelled(self):
+        self.api._window = Mock(create_file_dialog=lambda *a, **k: None)
+        with patch.dict(sys.modules, webview=Mock()):
+            self.assertEqual(self.api.export("txt", ["A"], [["x"]]), "")
+            self.api._window = Mock(create_file_dialog=lambda *a, **k: (self.tmp.name + "/mine",))
+            self.assertEqual(Path(self.api.export("txt", ["A"], [["x"]])), Path(self.tmp.name) / "mine.txt")
+
+    def test_message_is_logged_only_where_it_was_delivered(self):
+        self.broken = {-2}
+        self.api.send_message("Hello", ["-1", "-2", "-99"])
+        self.assertEqual([m["group"] for m in self.api.messages()], ["7A"])
+
+    def test_one_action_gives_every_student_a_different_set(self):
+        self.api.save_questions(None, "Verbs", self.api.parse("\n\n".join(f"Q{i}?\n+ a\n- b\n- c" for i in range(6))))
+        self.assertEqual(self.api.save_questions(None, "Verbs", self.api.parse("Q1?\n+ a\n- b\n- c")), 0)     # no duplicates
+        self.members = {-1: 11, -2: 11}                                     # 10 people each; C(6,3) = 20 sets
+        self.assertEqual([r["error"] for r in self.api.send_unique("Verbs", 3, ["-1", "-2"])], [None, None])
+        qid = self.engine.library()[0]["id"]
+        sets = [frozenset(i["question"] for i in self.engine.start(qid, u, f"S{u}", -1 if u < 10 else -2)["items"]) for u in range(20)]
+        self.assertEqual(len(set(sets)), 20)
+
+    def test_refuses_when_sets_cannot_be_unique(self):
+        self.api.save_questions(None, "Verbs", self.api.parse("\n\n".join(f"Q{i}?\n+ a\n- b\n- c" for i in range(4))))
+        self.members = {-1: 11}
+        self.assertIn("Разных наборов: 4", self.api.send_unique("Verbs", 3, ["-1"])[0]["error"])
+        self.assertEqual((self.sent, self.engine.library()), ([], []))
+
+    def test_ai_draft_is_reviewed_before_it_is_saved(self):
+        def ask(prompt, schema, *a):
+            if "true_letters" in str(schema):
+                return {"true_letters": []}
+            self.n += 1
+            return {"questions": [self.q[0], {**self.q[0], "question": f"New {self.n}?"}]}      # Q0 is already in the library
+        self.n = 0
+        self.api.save_questions(None, "Old", self.q[:1])
+        with patch("app.models.make_ask", lambda **cfg: ask):
+            pool = self.api.generate("Verbs, B1", 3, False)["pool"]
+        self.assertEqual([q["question"] for q in pool], ["New 1?", "New 2?", "New 3?"])
+        self.assertTrue(pool[0]["flag"])
+        self.assertEqual(len(self.api.questions()), 1)
+        self.assertEqual(self.api.save_questions(None, "Verbs", pool[1:]), 2)                   # one dropped
+        saved = self.api.questions()[-1]
+        self.api.save_questions(saved["id"], "Tenses", [{**saved, "correct": ["edited"]}])
+        self.assertIn(("Tenses", ["edited"]), [(q["topic"], q["correct"]) for q in self.api.questions()])
+
+    def test_model_comes_from_the_config_file(self):
+        path = Path(self.tmp.name) / "config.json"
+        path.write_text('{"model": "other:1b", "ollama_url": "http://127.0.0.1:9"}')
+        state = self.api.ai()
+        self.assertEqual((state["provider"], state["model"], engine.CURRENT["model"]), ("ollama", "other:1b", "other:1b"))
+        self.assertIn("Ollama", state["error"])
+        path.write_text("{broken")
+        self.assertIn("config.json", self.api.ai()["error"])
+        self.api.choose_model("anthropic", "claude-sonnet-5-6")
+        self.assertIn("ключ", self.api.ai()["error"])
+        self.assertRaisesRegex(ValueError, "ключ", self.api.generate, "Verbs", 1, False)
+
+    def test_key_survives_other_settings_and_never_reaches_the_page(self):
+        with patch("app.models.check_key"):
+            self.api.save_key("anthropic", "secret-key")
+        with patch("app.Bot.run", lambda s: None):
+            self.api.save_settings("", "2", "English")
+        self.assertEqual(self.api._cfg["keys"], {"anthropic": "secret-key"})
+        self.assertNotIn("secret-key", str((self.api.ai(), self.api.state())))
+        self.assertNotIn("secret-key", (Path(self.tmp.name) / "config.json").read_text())
+
+    def test_paid_providers_request_and_reply(self):
+        schema, seen = engine.GEN_SCHEMA, []
+
+        def fake(reply):
+            def http(url, body=None, head=None, **k):
+                seen.append((url, body, head))
+                return io.BytesIO(json.dumps(reply).encode())
+            return patch("models.http", http)
+        with fake({"stop_reason": "end_turn", "content": [{"type": "thinking"}, {"type": "text", "text": '{"a": 1}'}]}):
+            self.assertEqual(models.make_ask("anthropic", "m", key="k")("p", schema), {"a": 1})
+        self.assertEqual((seen[-1][2]["x-api-key"], seen[-1][1]["output_config"]["format"]["schema"]), ("k", schema))
+        with fake({"stop_reason": "max_tokens", "content": []}), self.assertRaises(models.AIError):
+            models.make_ask("anthropic", "m", key="k")("p", schema)
+        with fake({"status": "completed", "output": [{"type": "reasoning"}, {"type": "message", "content": [{"type": "output_text", "text": '{"a": 2}'}]}]}):
+            self.assertEqual(models.make_ask("openai", "m", key="k")("p", schema), {"a": 2})
+        self.assertTrue(seen[-1][1]["text"]["format"]["strict"])
+
+    def test_download_reports_progress_and_errors(self):
+        lines = [{"status": "pulling", "digest": "a", "total": 10, "completed": 4}, {"status": "success"}]
+        for extra, error in ((None, ""), ({"error": "no such model"}, "no such model")):
+            data = "\n".join(json.dumps(x) for x in ([extra] if extra else lines)).encode()
+            with patch("models.http", lambda *a, **k: io.BytesIO(data)):
+                self.api.pull("tiny:1b")
+                for _ in range(200):
+                    if not self.api.pulling()["active"]:
+                        break
+                    time.sleep(.01)
+            self.assertEqual(self.api.pulling()["error"], error)
+        self.assertRaises(ValueError, self.api.pull, "bad name; rm")
+
+    def test_library_rules(self):
+        with self.assertRaisesRegex(ValueError, "Вопрос 1"):
+            self.api.save_quiz(None, "X", 1, [{"question": "Q", "correct": [], "wrong": ["a", "b", "c"]}])
+        qid = self.api.save_quiz(None, "X", 1, self.q)
+        self.api.publish(qid, ["-1"])
+        for f in (lambda: self.api.save_quiz(qid, "Y", 1, self.q), lambda: self.api.delete_quiz(qid)):
+            self.assertRaises(ValueError, f)
+        text = (Path(__file__).resolve().parent.parent / "present_perfect.txt").read_text("utf-8")
+        self.assertEqual(len(self.api.parse(text)), 9)
+
+    def test_token_is_checked_and_kept_private(self):
+        self.assertRaises(ValueError, self.api.save_settings, "bad", "1", "English")
+        self.assertNotIn("good", str(self.api.state()))
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE((Path(self.tmp.name) / "settings.json").stat().st_mode), 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()
