@@ -1,5 +1,5 @@
 """Quiz engine: AI generation, validation, per-student variants, scoring. Standard library only."""
-import itertools, json, math, os, random, sqlite3, threading, time
+import contextlib, itertools, json, math, os, random, sqlite3, threading, time
 
 from models import DEFAULT, make_ask
 
@@ -32,6 +32,9 @@ def norm(s):
 
 def problem_with(q, seen=()):
     """Return why a question is unusable, or None. The model is never trusted on structure."""
+    if not isinstance(q.get("question"), str) or not all(
+            isinstance(q.get(k), list) and all(isinstance(o, str) for o in q[k]) for k in ("correct", "wrong")):
+        return "wrong structure"
     if q["kind"] not in ("single", "multi"):
         return "unknown kind"
     if not q["question"].strip() or len(q["question"]) > 500:
@@ -94,9 +97,12 @@ def generate(topic, n_single, n_multi, language="English", ask=ask_model, batch=
                       "Keep answers short, without letters or numbering. One-sentence explanation.\n"
                       f"Do not repeat these questions:\n{avoid}", GEN_SCHEMA)
             for raw in out.get("questions", []):
-                q = {**raw, "kind": kind, "flag": None}
+                if not isinstance(raw, dict):
+                    continue
+                q = {**raw, "kind": kind, "flag": None, "explanation": str(raw.get("explanation") or "")}
                 for side in ("correct", "wrong"):       # small models add notes such as "--wrong tense" as extra options
-                    q[side] = [o for o in q[side] if not o.strip().startswith("--")]
+                    if isinstance(q.get(side), list):
+                        q[side] = [o for o in q[side] if not str(o).strip().startswith("--")]
                 why = problem_with(q, seen)
                 if why:
                     rejected.append((why, q))
@@ -134,10 +140,14 @@ def score_one(kind, correct, chosen):
 
 
 # ---------- storage + student attempts ----------
+class NoFreeSet(Exception):
+    """Every possible set of questions is already taken by another student."""
+
+
 class Engine:
     def __init__(self, path=":memory:"):
-        self.db = sqlite3.connect(path, check_same_thread=False)
-        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=15)
+        self.lock, self.depth = threading.RLock(), 0
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS quiz(id INTEGER PRIMARY KEY, topic TEXT, per_student INT,
                 pool TEXT, status TEXT DEFAULT 'draft');
@@ -145,27 +155,63 @@ class Engine:
             CREATE TABLE IF NOT EXISTS post(quiz_id INT, chat_id INT, is_open INT DEFAULT 1, PRIMARY KEY(quiz_id, chat_id));
             CREATE TABLE IF NOT EXISTS attempt(quiz_id INT, user_id INT, chat_id INT, name TEXT, items TEXT, pos INT DEFAULT 0,
                 done INT DEFAULT 0, score REAL, PRIMARY KEY(quiz_id, user_id));
-            CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, chat_id INT, text TEXT, sent_at TEXT);""")
-        new_bank = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='question'").fetchone()
-        self.db.execute("""CREATE TABLE IF NOT EXISTS question(id INTEGER PRIMARY KEY, topic TEXT, key TEXT UNIQUE,
-            body TEXT, added_at TEXT)""")
-        self._upgrade()
-        if new_bank:
-            for q in self.library():
-                if q["status"] != "draft":
-                    self.bank_add(q["topic"], q["pool"])
+            CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, chat_id INT, text TEXT, sent_at TEXT);
+            CREATE TABLE IF NOT EXISTS seen(update_id INTEGER PRIMARY KEY, at REAL);""")
+        with self._tx():        # all or nothing: an interrupted upgrade starts again next time
+            new_bank = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='question'").fetchone()
+            self.db.execute("""CREATE TABLE IF NOT EXISTS question(id INTEGER PRIMARY KEY, topic TEXT, key TEXT UNIQUE,
+                body TEXT, added_at TEXT)""")
+            self._upgrade()
+            if new_bank:
+                for q in self.library():
+                    if q["status"] != "draft":
+                        self.bank_add(q["topic"], q["pool"])
+
+    @contextlib.contextmanager
+    def _tx(self):
+        """One write transaction; nested calls join the outer one. Reads inside it cannot go stale."""
+        with self.lock:
+            if not self.depth:
+                self.db.execute("BEGIN IMMEDIATE")
+            self.depth += 1
+            try:
+                yield
+            except BaseException:
+                if self.depth == 1 and self.db.in_transaction:
+                    self.db.execute("ROLLBACK")
+                raise
+            else:
+                if self.depth == 1:
+                    try:
+                        self.db.execute("COMMIT")
+                    except sqlite3.Error:
+                        if self.db.in_transaction:
+                            self.db.execute("ROLLBACK")
+                        raise
+            finally:
+                self.depth -= 1
+
+    def first_time(self, update_id):
+        """Remember a Telegram update; False if it was handled before (Telegram repeats the last ones after a restart)."""
+        with self._tx():
+            new = self.db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (update_id, time.time())).rowcount == 1
+            if new and update_id % 100 == 0:
+                self.db.execute("DELETE FROM seen WHERE at < ?", (time.time() - 7 * 86400,))
+            return new
 
     def _upgrade(self):
         """Add what older quiz.db files lack, then (re)create the readable views `result` and `answer`."""
-        with self.lock, self.db:
+        with self._tx():
             for table, column in (("post", "sent_at"), ("attempt", "started_at"), ("attempt", "finished_at")):
                 if column not in [c[1] for c in self.db.execute(f"PRAGMA table_info({table})")]:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+            if "confirmed" not in [c[1] for c in self.db.execute("PRAGMA table_info(post)")]:
+                self.db.execute("ALTER TABLE post ADD COLUMN confirmed INT DEFAULT 1")
             for qid, uid, raw in self.db.execute("SELECT quiz_id, user_id, items FROM attempt WHERE done=1").fetchall():
                 items = json.loads(raw)
                 if any("score" not in it for it in items):
                     for it in items:
-                        it["score"] = score_one(it["kind"], it["correct"], it["chosen"])
+                        it.setdefault("score", score_one(it["kind"], it["correct"], it["chosen"]))
                     self.db.execute("UPDATE attempt SET items=? WHERE quiz_id=? AND user_id=?", (json.dumps(items), qid, uid))
             self.db.execute("DROP VIEW IF EXISTS result")
             self.db.execute("""CREATE VIEW result AS SELECT a.quiz_id, q.topic, a.chat_id, g.title AS group_title, a.user_id,
@@ -181,7 +227,7 @@ class Engine:
                 json_extract(i.value,'$.score') AS score FROM attempt a, json_each(a.items) i""")
 
     def create(self, topic, pool, per_student):
-        with self.lock, self.db:
+        with self._tx():
             return self.db.execute("INSERT INTO quiz(topic, per_student, pool) VALUES(?,?,?)",
                                    (topic, min(per_student, len(pool)), json.dumps(pool))).lastrowid
 
@@ -192,7 +238,7 @@ class Engine:
 
     # groups: Telegram has no "list my groups" call, so the bot remembers them
     def save_group(self, chat_id, title, active=True):
-        with self.lock, self.db:
+        with self._tx():
             self.db.execute("INSERT INTO grp VALUES(?,?,?) ON CONFLICT(chat_id) DO UPDATE SET "
                             "title=excluded.title, active=excluded.active", (chat_id, title, active))
 
@@ -202,18 +248,38 @@ class Engine:
 
     def move_group(self, old, new):
         """Telegram changes a group's id when it is upgraded to a supergroup."""
-        with self.lock, self.db:
+        with self._tx():
             for table in ("grp", "post", "attempt"):
                 self.db.execute(f"UPDATE OR IGNORE {table} SET chat_id=? WHERE chat_id=?", (new, old))
             self.db.execute("DELETE FROM grp WHERE chat_id=?", (old,))
 
     def publish(self, qid, chat_id):
-        with self.lock, self.db:
-            self.db.execute("INSERT INTO post(quiz_id, chat_id, is_open, sent_at) VALUES(?,?,1,?) "
-                            "ON CONFLICT DO UPDATE SET is_open=1", (qid, chat_id, now()))
+        """Open the quiz in a group. Until `confirm`, it is unknown whether Telegram posted the message."""
+        with self._tx():
+            self.db.execute("INSERT INTO post(quiz_id, chat_id, is_open, sent_at, confirmed) VALUES(?,?,1,?,0) "
+                            "ON CONFLICT DO UPDATE SET is_open=1, confirmed=0", (qid, chat_id, now()))
             self.db.execute("UPDATE quiz SET status='published' WHERE id=?", (qid,))
             q = self.quiz(qid)
             self.bank_add(q["topic"], q["pool"])
+
+    def confirm(self, qid, chat_id):
+        with self._tx():
+            self.db.execute("UPDATE post SET confirmed=1 WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
+
+    def can_repeat(self, qid, chat_id):
+        """The last send got no answer and nobody has started, so sending again is safe."""
+        with self.lock:
+            return bool(self.db.execute("SELECT 1 FROM post p WHERE quiz_id=? AND chat_id=? AND confirmed=0 AND NOT EXISTS("
+                                        "SELECT 1 FROM attempt a WHERE a.quiz_id=p.quiz_id AND a.chat_id=p.chat_id)", (qid, chat_id)).fetchone())
+
+    def withdraw(self, qid, chat_id):
+        """Telegram refused the message: undo `publish`, so the quiz can be edited or deleted again."""
+        with self._tx():
+            if self.db.execute("SELECT 1 FROM attempt WHERE quiz_id=? AND chat_id=?", (qid, chat_id)).fetchone():
+                self.db.execute("UPDATE post SET is_open=0, confirmed=1 WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
+                return
+            self.db.execute("DELETE FROM post WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
+            self.db.execute("UPDATE quiz SET status='draft' WHERE id=? AND NOT EXISTS(SELECT 1 FROM post WHERE quiz_id=?)", (qid, qid))
 
     def posts(self, qid):
         """[(chat_id, group title, is_open)] for every group this quiz was sent to."""
@@ -226,7 +292,7 @@ class Engine:
 
     def drop(self, qid, number):
         """Teacher removes question `number` (1-based) while the quiz is still a draft."""
-        with self.lock, self.db:
+        with self._tx():
             q = self.quiz(qid)
             if not q or q["status"] != "draft" or not 1 <= number <= len(q["pool"]) or len(q["pool"]) == 1:
                 return False
@@ -238,9 +304,18 @@ class Engine:
     # ----- question library -----
     def bank_add(self, topic, pool):
         """Add questions the teacher approved; ones already there are skipped. Returns how many were new."""
-        with self.lock, self.db:
+        with self._tx():
             return sum(self.db.execute("INSERT OR IGNORE INTO question(topic, key, body, added_at) VALUES(?,?,?,?)",
                                        (topic, norm(q["question"]), json.dumps({**q, "flag": None}), now())).rowcount for q in pool)
+
+    def bank_correct(self, old, new):
+        """The teacher changed questions of a draft: make the same corrections in the library."""
+        before = {norm(q["question"]): q for q in old}
+        with self._tx():
+            for q in new:
+                was = before.get(norm(q["question"]))
+                if was and any(was[k] != q[k] for k in ("question", "correct", "wrong", "explanation", "kind")):
+                    self.db.execute("UPDATE question SET body=? WHERE key=?", (json.dumps({**q, "flag": None}), norm(q["question"])))
 
     def bank(self):
         with self.lock:
@@ -248,11 +323,11 @@ class Engine:
                     self.db.execute("SELECT id, topic, body FROM question ORDER BY topic, id")]
 
     def bank_edit(self, i, topic, q):
-        with self.lock, self.db:
+        with self._tx():
             self.db.execute("UPDATE question SET topic=?, key=?, body=? WHERE id=?", (topic, norm(q["question"]), json.dumps(q), i))
 
     def bank_delete(self, i):
-        with self.lock, self.db:
+        with self._tx():
             self.db.execute("DELETE FROM question WHERE id=?", (i,))
 
     # ----- unique sets -----
@@ -280,16 +355,16 @@ class Engine:
 
     def edit(self, qid, topic, pool, per_student):
         """Replace a draft. A quiz that was already sent never changes, so results stay true."""
-        with self.lock, self.db:
+        with self._tx():
             return self.db.execute("UPDATE quiz SET topic=?, pool=?, per_student=? WHERE id=? AND status='draft'",
                                    (topic, json.dumps(pool), min(per_student, len(pool)), qid)).rowcount == 1
 
     def delete_draft(self, qid):
-        with self.lock, self.db:
+        with self._tx():
             return self.db.execute("DELETE FROM quiz WHERE id=? AND status='draft'", (qid,)).rowcount == 1
 
     def log_message(self, chat_id, text):
-        with self.lock, self.db:
+        with self._tx():
             self.db.execute("INSERT INTO message(chat_id, text, sent_at) VALUES(?,?,?)", (chat_id, text, now()))
 
     def messages(self, limit=30):
@@ -318,8 +393,8 @@ class Engine:
                       "chat_id": r[5]}
 
     def start(self, qid, uid, name, chat_id):
-        """Create this student's own variant, or resume the existing one."""
-        with self.lock, self.db:
+        """Create this student's own variant, or resume the existing one. Raises NoFreeSet rather than repeat a set."""
+        with self._tx():
             if a := self.attempt(qid, uid):
                 return a
             q = self.quiz(qid)
@@ -352,18 +427,23 @@ class Engine:
             return s in used, max(shared, default=0), sum(shared)
         tries = [rnd.sample(groups["single"], n_single) + rnd.sample(groups["multi"], n_multi) for _ in range(200 if taken else 1)]
         best = min(tries, key=cost)
-        if cost(best)[0]:       # few free sets are left: look through all of them (bounded; repeats only if none is free)
+        if cost(best)[0]:       # few free sets are left: look through all of them
             every = (list(a + b) for a in itertools.combinations(groups["single"], n_single)
                      for b in itertools.combinations(groups["multi"], n_multi))
-            best = next((c for c in itertools.islice(every, 100000) if not cost(c)[0]), best)
+            best = next((c for c in every if frozenset(x["question"] for x in c) not in used), None)
+            if best is None:
+                raise NoFreeSet
         return best
 
-    def act(self, qid, uid, action, item=None, option=None):
-        """Apply a tap: 'pick', 'go' or 'submit'. Returns the attempt, or None if it cannot be changed."""
-        with self.lock, self.db:
+    def act(self, qid, uid, action, item=None, option=None, update_id=None):
+        """Apply a tap: 'pick', 'go' or 'submit'. Returns the attempt, or None if it cannot be changed.
+        A repeated update_id changes nothing, so a tap is counted once however often Telegram delivers it."""
+        with self._tx():
             a = self.attempt(qid, uid)
             if not a or a["done"] or not self.is_open(qid, a["chat_id"]):
                 return None
+            if update_id is not None and not self.first_time(update_id):
+                return a
             if action == "pick" and 0 <= item < len(a["items"]) and 0 <= option < len(a["items"][item]["options"]):
                 it = a["items"][item]
                 if it["kind"] == "single":
@@ -392,7 +472,7 @@ class Engine:
 
     def close(self, qid, chat_id):
         """Stop the quiz in one group; unfinished attempts are scored on what was answered."""
-        with self.lock, self.db:
+        with self._tx():
             for (uid,) in self.db.execute("SELECT user_id FROM attempt WHERE quiz_id=? AND chat_id=? "
                                              "AND done=0", (qid, chat_id)).fetchall():
                 a = self.attempt(qid, uid)

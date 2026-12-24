@@ -1,10 +1,10 @@
 """The desktop app without a window, network or real token."""
-import io, json, stat, sys, tempfile, time, unittest
+import io, json, stat, sys, tempfile, time, unittest, urllib.error
 from pathlib import Path
 import openpyxl
 from unittest.mock import Mock, patch
 import engine, models
-from app import Api, report_html
+from app import Api, only_one, percent, report_html
 from bot import ApiError
 
 
@@ -71,6 +71,51 @@ class AppTest(unittest.TestCase):
         self.assertEqual(len(self.api.table(qid, None, True)["rows"]), 4)
         self.assertEqual(self.api.table(qid, "-1", True)["rows"][0][4:], ["yes", "yes", 1])
         self.assertRaises(ValueError, self.api.export, "txt", t["columns"], [])
+
+    def test_teacher_is_found_only_by_the_code(self):
+        def message(uid, text):
+            return {"message": {"chat": {"type": "private"}, "from": {"id": uid, "first_name": "Same Name"}, "text": text}}
+        code = self.api.state()["code"]
+        updates = [message(5, code), message(6, "/start"), message(6, "000")]
+        self.api._connect = lambda token: lambda method, **p: updates
+        self.assertEqual(self.api.find_teacher("t")["id"], 5)
+        updates.pop(0)
+        self.assertRaises(ValueError, self.api.find_teacher, "t")
+
+    def test_damaged_settings_do_not_stop_the_app(self):
+        path = Path(self.tmp.name) / "settings.json"
+        path.write_text('{"token": "ab')
+        again = Api(self.tmp.name)
+        self.addCleanup(again._engine.db.close)
+        self.assertEqual(again.state()["status"], "not set")
+        self.assertTrue(path.with_name("settings.damaged.json").exists())
+
+    def test_second_copy_of_the_app_is_noticed(self):
+        first = only_one(Path(self.tmp.name))
+        self.assertIsNone(only_one(Path(self.tmp.name)))
+        first.close()
+        third = only_one(Path(self.tmp.name))
+        self.assertTrue(third)
+        third.close()
+
+    def test_corrected_answer_reaches_the_library(self):
+        qid = self.api.save_quiz(None, "Verbs", 1, self.q)
+        fixed = [{**self.q[0], "correct": ["no"], "wrong": ["yes", "maybe"]}, *self.q[1:]]
+        self.api.save_quiz(qid, "Verbs", 1, fixed)
+        self.assertEqual(self.api.questions()[0]["correct"], ["no"])
+
+    def test_refused_send_leaves_an_editable_draft(self):
+        qid = self.api.save_quiz(None, "Verbs", 1, self.q)
+        self.broken = {-1}
+        self.assertTrue(self.api.publish(qid, ["-1"])[0]["error"])
+        self.api.delete_quiz(qid)
+
+    def test_percent_and_key_in_errors(self):
+        self.assertEqual((percent(.125), percent(2 / 3), percent(1)), ("13%", "67%", "100%"))
+        error = urllib.error.HTTPError("u", 401, "", {}, io.BytesIO(b'{"error": {"message": "bad key secret-key-12345"}}'))
+        with patch("models.urllib.request.urlopen", side_effect=error), self.assertRaises(models.AIError) as c:
+            models.check_key("openai", "secret-key-12345")
+        self.assertNotIn("secret-key", str(c.exception))
 
     def test_save_dialog_can_be_cancelled(self):
         self.api._window = Mock(create_file_dialog=lambda *a, **k: None)

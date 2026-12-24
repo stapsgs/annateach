@@ -1,8 +1,8 @@
 """python3 -m unittest  - no network, no AI, no Telegram account needed."""
-import unittest
+import io, sqlite3, tempfile, threading, unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from bot import ApiError, Bot
+from bot import ApiError, Bot, telegram
 from engine import Engine, generate, problem_with, score_one, self_check
 
 TEACHER, GROUP, GROUP_B = 1, -1001234567890, -1009876543210
@@ -162,8 +162,8 @@ class BotFlow(unittest.TestCase):
         self.assertEqual(made, [("Present Perfect, B1", 3), ("Photosynthesis, grade 7", None)])
 
     def test_counted_draft_gives_that_many_single_questions(self):
-        with patch("bot.generate", lambda topic, s, m, language: ([q(i) for i in range(s)] + [q(i, "multi") for i in range(m)], [])), \
-                patch("bot.self_check", lambda pool: pool):
+        with patch("bot.generate", lambda topic, s, m, **k: ([q(i) for i in range(s)] + [q(i, "multi") for i in range(m)], [])), \
+                patch("bot.self_check", lambda pool, ask: pool):
             self.bot.make_draft("Present Perfect", 3)
         quiz = self.engine.quiz(self.qid + 1)
         self.assertEqual((len(quiz["pool"]), quiz["per_student"]), (9, 3))
@@ -198,6 +198,94 @@ class BotFlow(unittest.TestCase):
         self.bot.api = late
         self.tap(10, f"g:{self.qid}:1")
         self.assertIn("Question 2 of 5", self.tg.screens[10]["text"])
+
+    def test_a_set_is_never_repeated_for_latecomers(self):
+        self.qid = self.engine.create("Small", POOL[:3], 2)                    # 3 different sets
+        self.teacher_tap("publish")
+        for s in range(10, 15):
+            self.tap(s, f"s:{self.qid}", ephemeral=False)
+        sets = [frozenset(i["question"] for i in a["items"]) for s in range(10, 15) if (a := self.engine.attempt(self.qid, s))]
+        self.assertEqual((len(sets), len(set(sets))), (3, 3))
+        self.assertEqual(sum("all question sets are taken" in str(p.get("text")) for _, p in self.tg.calls), 1)   # teacher told once
+
+    def test_repeated_update_counts_once(self):
+        self.qid = self.engine.create("M", [q(1, "multi")], 1)
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.tg.owner["x"] = 10
+        update = {"update_id": 77, "callback_query": {"id": "x", "from": {"id": 10, "first_name": "S"}, "data": f"p:{self.qid}:0:1",
+                                                      "message": {"chat": {"id": GROUP}, "ephemeral_message_id": 10}}}
+        for _ in range(3):
+            self.bot.process(update)
+        self.assertEqual(self.engine.attempt(self.qid, 10)["items"][0]["chosen"], [1])
+
+    def test_answer_survives_database_and_network_errors(self):
+        self.qid = self.engine.create("M", [q(1)], 1)
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.tg.owner["x"] = 10
+        update = {"update_id": 78, "callback_query": {"id": "x", "from": {"id": 10, "first_name": "S"}, "data": f"p:{self.qid}:0:2",
+                                                      "message": {"chat": {"id": GROUP}, "ephemeral_message_id": 10}}}
+        save, api, fails = self.engine._save, self.bot.api, [sqlite3.OperationalError("disk"), ConnectionError("net")]
+
+        def flaky_save(*a):
+            if len(fails) == 2:
+                raise fails.pop(0)
+            save(*a)
+
+        def flaky_api(method, **p):
+            if method == "editEphemeralMessageText" and fails:
+                raise fails.pop(0)
+            return api(method, **p)
+        self.bot.api = flaky_api
+        with patch.object(self.engine, "_save", flaky_save), patch("bot.time.sleep"):
+            self.bot.process(update)
+        self.assertEqual(self.engine.attempt(self.qid, 10)["items"][0]["chosen"], [2])
+        self.assertIn("🔘 C", str(self.tg.screens[10]))
+
+    def test_unconfirmed_send_keeps_students_working_and_can_be_repeated(self):
+        def silent(method, **p):
+            if method == "sendMessage" and p["chat_id"] == GROUP:
+                raise TimeoutError
+            return self.tg(method, **p)
+        self.bot.api = silent
+        self.teacher_tap("publish")
+        self.assertTrue(self.engine.can_repeat(self.qid, GROUP))
+        self.bot.api = self.tg
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.assertFalse(self.engine.attempt(self.qid, 10)["done"])
+        self.assertFalse(self.engine.can_repeat(self.qid, GROUP))
+
+    def test_bot_survives_a_broken_reply(self):
+        class Cut(io.BytesIO):
+            pass
+        with patch("bot.urllib.request.urlopen", lambda *a, **k: Cut(b'{"ok": tr')), self.assertRaises(OSError):
+            telegram("t")("getUpdates")
+        replies = [KeyError("result"), ValueError("json")]
+
+        def api(method, **p):
+            if replies:
+                raise replies.pop()
+            self.bot.running = False
+            return []
+        self.bot.api = api
+        with patch("bot.time.sleep"):
+            self.bot.run()
+        self.assertEqual(self.bot.status, "online")
+
+    def test_two_programs_cannot_undo_a_finished_result(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            a, b = Engine(d + "/x.db"), Engine(d + "/x.db")
+            qid = a.create("t", [q(1)], 1)
+            a.publish(qid, 1)
+            a.start(qid, 1, "s", 1)
+            tapping = threading.Thread(target=lambda: [a.act(qid, 1, "pick", 0, i % 3) for i in range(60)])
+            tapping.start()
+            b.close(qid, 1)
+            tapping.join()
+            self.assertTrue(b.attempt(qid, 1)["done"])
+            a.db.close()
+            b.db.close()
 
     def test_details_and_database_views(self):
         self.teacher_tap("publish")
@@ -239,6 +327,7 @@ class Rules(unittest.TestCase):
         self.assertTrue(problem_with({**q(1, "multi"), "correct": ["a"]}))
         self.assertTrue(problem_with({**q(1), "wrong": ["Right1.", "z"]}))
         self.assertTrue(problem_with(q(1), seen={"q1?"}))
+        self.assertTrue(problem_with({**q(1), "wrong": "saw"}))
 
     def test_generation_stops_when_model_only_repeats_itself(self):
         pool, rejected = generate("t", 3, 0, ask=lambda *a: {"questions": [q(1)]}, max_calls=5)

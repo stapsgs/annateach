@@ -4,10 +4,11 @@
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $base = 'https://github.com/stapsgs/annateach/releases/latest/download'
+  $base = if ($env:ANNATEACH_BASE) { $env:ANNATEACH_BASE } else { 'https://github.com/stapsgs/annateach/releases/latest/download' }
   $name = 'AnnaTeach-windows.zip'
   $app = Join-Path $env:LOCALAPPDATA 'Programs\AnnaTeach'
   $exe = Join-Path $app 'AnnaTeach.exe'
+  $old = "$app.previous"
   $tmp = Join-Path $env:TEMP ('annateach-' + [guid]::NewGuid())
   New-Item -ItemType Directory $tmp | Out-Null
   try {
@@ -27,9 +28,17 @@
       Start-Sleep 1
     }
     New-Item -ItemType Directory (Split-Path $app) -Force | Out-Null
-    if (Test-Path $app) { Move-Item $app "$tmp\old" }
-    try { Move-Item "$tmp\new\AnnaTeach" $app }
-    catch { if (-not (Test-Path $app) -and (Test-Path "$tmp\old")) { Move-Item "$tmp\old" $app }; throw }
+    if (Test-Path $app) {               # the old version is kept beside the new one
+      if (Test-Path $old) { Remove-Item $old -Recurse -Force }
+      Move-Item $app $old
+    }
+    try { Copy-Item "$tmp\new\AnnaTeach" $app -Recurse }
+    catch {
+      Remove-Item $app -Recurse -Force -ErrorAction SilentlyContinue
+      if (Test-Path $old) { Copy-Item $old $app -Recurse }
+      throw
+    }
+    try {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($place in 'Desktop', 'Programs') {
       $link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($place)) 'AnnaTeach.lnk'))
@@ -37,6 +46,7 @@
       $link.WorkingDirectory = $app
       $link.Save()
     }
+    } catch { Write-Host "Значок создать не удалось. Программа здесь: $exe" }
     Write-Host "Готово: $app"
     if (-not $env:ANNATEACH_NO_START) { Start-Process $exe }
   } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }

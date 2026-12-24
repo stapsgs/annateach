@@ -33,6 +33,9 @@ def http(url, body=None, head=None, method=None, timeout=240):
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")
+        for value in (head or {}).values():             # a service may repeat the key in its error text
+            if len(secret := value.split()[-1]) > 11:
+                detail = detail.replace(secret, "…")
         try:
             err = json.loads(detail)["error"]
             detail = err["message"] if isinstance(err, dict) else err

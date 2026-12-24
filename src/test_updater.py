@@ -65,7 +65,14 @@ class UpdaterTest(unittest.TestCase):
         self.assertEqual((old / "which").read_text(), "old")
         running.wait()
         helper.wait(60)
-        self.assertEqual(((old / "which").read_text(), (data / "previous/AnnaTeach/which").read_text()), ("new", "old"))
+        kept = old.with_name("AnnaTeach.previous") if updater.WINDOWS else data / "previous/AnnaTeach"
+        self.assertEqual(((old / "which").read_text(), (kept / "which").read_text()), ("new", "old"))
+
+    def test_the_kept_copy_is_never_replaced_by_itself(self):
+        app = self.app("previous/AnnaTeach", "kept")
+        exe = app / "AnnaTeach.exe" if updater.WINDOWS else app / "Contents/MacOS/AnnaTeach"
+        with patch.object(sys, "executable", str(exe)), patch.object(sys, "frozen", True, create=True), self.assertRaises(updater.UpdateError):
+            updater.installed_app()
 
     def test_old_app_returns_if_the_new_one_is_missing(self):
         old = self.app("AnnaTeach", "old")

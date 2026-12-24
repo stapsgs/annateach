@@ -1,8 +1,9 @@
 name: Build and release
 on:
   push:
-    branches: [main]
     tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 env:
@@ -32,45 +33,54 @@ jobs:
           name: ${{ matrix.os }}
           path: dist/AnnaTeach-*.zip
           if-no-files-found: error
-  release:
-    if: startsWith(github.ref, 'refs/tags/')
+  pack:
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: files
           merge-multiple: true
-      - name: Publish all files at once
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Checksums, and a stand-in for the release page
         run: |
-          cd files && test "$(ls *.zip | wc -l)" = 3 && sha256sum *.zip > SHA256SUMS.txt && cd ..
-          awk -v v="${GITHUB_REF_NAME#v}" '$0=="## " v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" files/* --title "AnnaTeach ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          cd files && test "$(ls *.zip | wc -l)" = 3 && sha256sum *.zip > SHA256SUMS.txt
+          jq -n '{tag_name: "v0.0.0", body: "", assets: [$ARGS.positional[] | {name: ., browser_download_url: ("http://127.0.0.1:8123/" + .)}]}' --args *.zip SHA256SUMS.txt > latest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: files
   verify:
-    name: Install and update like a teacher
-    needs: release
+    name: Install and update like a teacher, before publishing
+    needs: pack
     strategy:
-      fail-fast: false
       matrix:
         os: [macos-15, macos-15-intel, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
       ANNATEACH_NO_START: "1"
+      ANNATEACH_BASE: http://127.0.0.1:8123
+      ANNATEACH_TEST_RELEASE: http://127.0.0.1:8123
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: files
       - name: Mac
         if: runner.os == 'macOS'
         run: |
+          python -m http.server 8123 --bind 127.0.0.1 --directory files >/dev/null 2>&1 &
+          sleep 3
           export ANNATEACH_DATA="$RUNNER_TEMP/data"
           bash < install.sh
+          bash < install.sh
+          test -d "$HOME/Library/Application Support/AnnaTeach/previous/AnnaTeach.app"
           app=/Applications/AnnaTeach.app/Contents/MacOS/AnnaTeach
-          "$app" --update --force
+          "$app" --update --force || { cat "$ANNATEACH_DATA/app.log"; exit 1; }
           for i in $(seq 60); do [ -d "$ANNATEACH_DATA/previous/AnnaTeach.app" ] && [ -x "$app" ] && break; sleep 1; done
           test -d "$ANNATEACH_DATA/previous/AnnaTeach.app"
           "$app" --self-test
@@ -78,13 +88,38 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          $env:ANNATEACH_DATA = "$env:RUNNER_TEMP\data"
-          Get-Content install.ps1 -Raw -Encoding UTF8 | Invoke-Expression
-          $exe = "$env:LOCALAPPDATA\Programs\AnnaTeach\AnnaTeach.exe"
-          $p = Start-Process $exe '--update', '--force' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Get-Content "$env:ANNATEACH_DATA\app.log" -Encoding UTF8; throw "update failed" }
-          for ($i = 0; $i -lt 60; $i++) { if ((Test-Path "$env:ANNATEACH_DATA\previous\AnnaTeach") -and (Test-Path $exe)) { break }; Start-Sleep 1 }
-          if (-not (Test-Path "$env:ANNATEACH_DATA\previous\AnnaTeach")) { throw "not replaced" }
+          Start-Process python '-m','http.server','8123','--bind','127.0.0.1','--directory','files' -WindowStyle Hidden
           Start-Sleep 5
-          $p = Start-Process $exe '--self-test' -Wait -PassThru
+          $env:ANNATEACH_DATA = "$env:RUNNER_TEMP\data"
+          $app = "$env:LOCALAPPDATA\Programs\AnnaTeach"
+          $code = Get-Content install.ps1 -Raw -Encoding UTF8
+          Invoke-Expression $code
+          Invoke-Expression $code
+          if (-not (Test-Path "$app.previous")) { throw "the old version was not kept" }
+          Remove-Item "$app.previous" -Recurse -Force
+          $p = Start-Process "$app\AnnaTeach.exe" '--update', '--force' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:ANNATEACH_DATA\app.log" -Encoding UTF8; throw "update failed" }
+          for ($i = 0; $i -lt 60; $i++) { if ((Test-Path "$app.previous") -and (Test-Path "$app\AnnaTeach.exe")) { break }; Start-Sleep 1 }
+          if (-not (Test-Path "$app.previous")) { throw "not replaced" }
+          Start-Sleep 5
+          $p = Start-Process "$app\AnnaTeach.exe" '--self-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "self-test failed" }
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: files
+      - name: Publish all files at once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm files/latest.json
+          awk -v v="${GITHUB_REF_NAME#v}" '$0=="## " v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --title "AnnaTeach ${GITHUB_REF_NAME#v}" --notes-file notes.md

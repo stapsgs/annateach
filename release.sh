@@ -11,7 +11,10 @@ git rev-parse -q --verify "refs/tags/v$v" >/dev/null && { echo "v$v already exis
 echo "VERSION = \"$v\"" > src/version.py
 .venv/bin/python tools/make_docs.py
 (cd src && ../.venv/bin/python -W ignore -m unittest)
-git add -A
+new="$(git ls-files --others --exclude-standard)"
+[ -z "$new" ] || { echo "New files are not published automatically. Add them with 'git add' or remove them:"; echo "$new"; exit 1; }
+git add -u
+if git grep --cached -nE '[0-9]{8,10}:[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{20,}'; then echo "This looks like a token or key. Nothing was published."; exit 1; fi
 git status --short
 git diff --cached --quiet || git commit -qm "Release $v"
 git tag "v$v"

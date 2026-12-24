@@ -1,8 +1,9 @@
 """Telegram layer. Run on the teacher's computer: BOT_TOKEN=... TEACHER_ID=... python3 bot.py"""
-import json, os, threading, time, urllib.error, urllib.request
-from engine import Engine, LETTERS, generate, parse_own, self_check
+import http.client, json, os, sqlite3, threading, time, urllib.error, urllib.request
+import engine
+from engine import Engine, NoFreeSet, LETTERS, generate, parse_own, self_check
 
-HELP = ("/new <topic and level> - create a draft with the local AI\n"
+HELP = ("/new <topic and level> - create a draft with the AI model chosen in the app\n"
         "/new 3 <topic and level> - the same, 3 questions per student (1-10), one correct answer each\n"
         "/own 3 <topic>, then your own questions on new lines (+ right, - wrong, = explanation, blank line between)\n/show <id> - review it\n"
         "/drop <id> <question number> - remove a question\n/publish <id> - choose a group and send\n/groups - connected groups\n"
@@ -11,6 +12,10 @@ HELP = ("/new <topic and level> - create a draft with the local AI\n"
 
 
 class ApiError(Exception):
+    pass
+
+
+class SendUnknown(ValueError):
     pass
 
 
@@ -29,6 +34,8 @@ def telegram(token):
                 return json.load(r)["result"]
         except urllib.error.HTTPError as e:
             raise ApiError(e.read().decode(errors="replace")) from None
+        except (ValueError, KeyError, TypeError, http.client.HTTPException) as e:     # a reply that was cut off or is not JSON
+            raise ConnectionError(f"bad reply: {type(e).__name__}") from None
     return call
 
 
@@ -43,7 +50,7 @@ def button(text, data):
 class Bot:
     def __init__(self, api, engine, teacher_id, pool_size=(6, 4), per_student=5, language="English"):
         self.api, self.engine, self.teacher = api, engine, teacher_id
-        self.running, self.status = True, "connecting"
+        self.running, self.status, self.update_id, self.warned = True, "connecting", None, set()
         self.pool_size, self.per_student, self.language = pool_size, per_student, language
 
     # ----- what a student sees -----
@@ -81,10 +88,18 @@ class Bot:
         name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))
         # the variant is always looked up by who pressed, never by anything in the button
         if action == "s":
-            a = self.engine.start(qid, user["id"], name, msg["chat"]["id"])
+            try:
+                a = self.engine.start(qid, user["id"], name, msg["chat"]["id"])
+            except NoFreeSet:
+                if qid not in self.warned:
+                    self.warned.add(qid)
+                    self.say(f"Test #{qid}: all question sets are taken, so {name} could not start. "
+                             "Add questions to the library and send a new test.")
+                return self.api("answerCallbackQuery", callback_query_id=cb["id"], show_alert=True,
+                                text="All question sets are taken. Please tell your teacher.")
         else:
             verb = {"p": "pick", "g": "go", "f": "submit"}[action]
-            a = self.engine.act(qid, user["id"], verb, *rest) or self.engine.attempt(qid, user["id"])
+            a = self.engine.act(qid, user["id"], verb, *rest, update_id=self.update_id) or self.engine.attempt(qid, user["id"])
         if not a:
             return self.api("answerCallbackQuery", callback_query_id=cb["id"], text="This test is closed.", show_alert=True)
         try:
@@ -112,10 +127,11 @@ class Bot:
         """With a count: single-answer questions only, and a pool three times the set so that sets differ."""
         try:
             size = (3 * count, 0) if count else self.pool_size
-            pool, rejected = generate(topic, *size, language=self.language)
+            ask = engine.make_ask(**engine.CURRENT)         # the same model to the end, even if the choice changes
+            pool, rejected = generate(topic, *size, language=self.language, ask=ask)
             if not pool:
                 return self.say("The model returned no usable questions. Try a more specific topic.")
-            qid = self.engine.create(topic, self_check(pool), count or self.per_student)
+            qid = self.engine.create(topic, self_check(pool, ask=ask), count or self.per_student)
             self.say(self.preview(qid) + f"\n\n({len(rejected)} malformed questions were discarded)")
         except Exception as e:
             self.say(f"Generation failed: {e}")
@@ -161,9 +177,13 @@ class Bot:
                      text=f"📝 {q['topic']}\n{q['per_student']} questions, each student gets their own set. "
                           "Only you will see your questions. Press Start again at any time to continue.",
                      reply_markup={"inline_keyboard": [[button("Start", f"s:{qid}")]]})
-        except (ApiError, OSError):
-            self.engine.close(qid, chat_id)
+        except ApiError:                        # refused for certain: as if it was never sent
+            self.engine.withdraw(qid, chat_id)
             raise
+        except OSError:                         # no answer: students may already see it, so it stays open
+            raise SendUnknown("Telegram did not confirm. Check the group: if the test is there, all is well; "
+                              "if not, send it again.") from None
+        self.engine.confirm(qid, chat_id)
 
     def send_test(self, qid, chat_id):
         try:
@@ -192,7 +212,7 @@ class Bot:
         _, action, qid, chat_id = cb["data"].split(":")
         qid, chat_id = int(qid), int(chat_id)
         # a second tap must not post twice or close twice
-        if action == "publish" and self.engine.is_open(qid, chat_id):
+        if action == "publish" and self.engine.is_open(qid, chat_id) and not self.engine.can_repeat(qid, chat_id):
             self.say("This test is already open in that group.")
         elif action == "publish" and chat_id in dict(self.engine.groups()):
             self.send_test(qid, chat_id)
@@ -224,14 +244,14 @@ class Bot:
             count, topic = (int(first), rest.strip()) if first.isdecimal() and rest.strip() else (None, arg.strip())
             if count is not None and not 1 <= count <= 10:
                 return self.say("Choose from 1 to 10 questions per student, for example: /new 3 Present Perfect, B1")
-            self.say("Generating, please wait…")
+            self.say(f"Generating with {engine.CURRENT['model']}"
+                     f"{'' if engine.CURRENT['provider'] == 'ollama' else ' (paid)'}, please wait…")
             threading.Thread(target=self.make_draft, args=(topic, count), daemon=True).start()
             return
         if cmd == "/own" and private:
             return self.own_draft(arg)
-        if not private:
-            self.engine.save_group(msg["chat"]["id"], msg["chat"]["title"])
         if cmd == "/connect" and not private:
+            self.engine.save_group(msg["chat"]["id"], msg["chat"]["title"])
             return self.say(f"Group connected: {msg['chat']['title']}")
         if cmd == "/groups":
             return self.say("\n".join(["Connected groups:"] + [t for _, t in self.engine.groups()]))
@@ -269,13 +289,31 @@ class Bot:
         elif "message" in update:
             self.on_message(update["message"])
 
+    def process(self, u):
+        """Handle one update. A tap is safe to repeat (see Engine.act), so it is retried until it is saved and shown."""
+        tap, db_waits, net_waits = "callback_query" in u, [1, 3, 10], [1]
+        while True:
+            try:
+                self.update_id = u["update_id"]
+                if tap or self.engine.first_time(u["update_id"]):
+                    self.handle(u)
+                return
+            except (sqlite3.Error, OSError) as e:
+                print("update failed:", repr(e))
+                waits = db_waits if isinstance(e, sqlite3.Error) else net_waits if tap else []
+                if not waits:
+                    return
+                time.sleep(waits.pop(0))
+            except Exception as e:
+                return print("update failed:", repr(e))
+
     def run(self):
         offset = 0
         while self.running:
             try:
                 updates = self.api("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query", "my_chat_member"])
-            except (ApiError, OSError) as e:
-                print("getUpdates:", e)
+            except Exception as e:      # whatever goes wrong here, keep polling
+                print("getUpdates:", repr(e))
                 self.status = "conflict" if "Conflict" in str(e) else "bad token" if "Unauthorized" in str(e) else "offline"
                 time.sleep(3)
                 continue
@@ -283,11 +321,8 @@ class Bot:
             if not self.running:        # stopped while waiting: leave these updates to the next bot
                 return
             for u in updates:
+                self.process(u)
                 offset = u["update_id"] + 1
-                try:
-                    self.handle(u)
-                except Exception as e:
-                    print("update failed:", repr(e))
 
 
 if __name__ == "__main__":

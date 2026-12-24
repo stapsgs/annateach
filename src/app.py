@@ -1,5 +1,5 @@
 """Desktop app for the teacher (Mac and Windows): python3 app.py. Needs: pip install pywebview certifi openpyxl"""
-import html, json, os, re, shutil, sqlite3, sys, threading, time, webbrowser
+import html, json, math, random, os, re, shutil, sqlite3, sys, threading, time, webbrowser
 from pathlib import Path
 
 FROZEN = getattr(sys, "frozen", False)
@@ -7,7 +7,7 @@ if FROZEN and sys.platform == "darwin":     # a packaged app cannot rely on this
     import certifi
     os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
-from bot import ApiError, Bot, NotEnoughQuestions, num, telegram
+from bot import ApiError, Bot, NotEnoughQuestions, SendUnknown, num, telegram
 import engine, models, updater
 from version import VERSION
 from engine import Engine, generate, parse_own, problem_with, self_check, norm
@@ -48,7 +48,37 @@ PROBLEMS = {"question empty or too long": "нет текста вопроса и
             "single needs exactly 1 correct": "отметьте верный ответ", "no wrong options": "нужен хотя бы один неверный ответ"}
 
 
+def write_safely(path, text):
+    """Replace a file in one step: after a crash or a full disk the old one is still whole. Readable by this user only."""
+    temp = path.with_name(path.name + ".new")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temp, path)
+
+
+def only_one(folder):
+    """Hold a lock while the app runs. None if another copy already uses this data folder; the system frees it on exit."""
+    f = open(folder / "app.lock", "a+")
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def readable(e):
+    if isinstance(e, SendUnknown):
+        return "Telegram не подтвердил отправку. Посмотрите в группу: если тест там есть, всё в порядке. Если нет, отправьте этот же тест ещё раз из раздела «Тесты»."
     if isinstance(e, NotEnoughQuestions):
         return f"не отправлено. Разных наборов: {e.sets}, а учеников: {e.students}. Добавьте вопросы, чтобы у каждого был свой набор."
     text = str(e)
@@ -66,7 +96,12 @@ class Api:
         self._dir, self._connect = Path(folder), connect
         self._engine, self._bot, self._name = Engine(str(self._dir / "quiz.db")), None, ""
         self._file = self._dir / "settings.json"
-        self._cfg = json.loads(self._file.read_text("utf-8")) if self._file.exists() else {}
+        self._cfg, self._code = {}, f"{random.SystemRandom().randrange(10**6):06}"
+        if self._file.exists():
+            try:
+                self._cfg = dict(json.loads(self._file.read_text("utf-8")))
+            except (ValueError, TypeError):         # keep the damaged file, start as if new
+                os.replace(self._file, self._dir / "settings.damaged.json")
         self._publishing, self._generating = threading.Lock(), threading.Lock()
         self._ai = {"done": 0, "total": 0, "stop": False}
         self._window = None
@@ -96,7 +131,7 @@ class Api:
     def state(self):
         return {"status": self._bot.status if self._bot else "not set", "name": self._cfg.get("name", ""),
                 "teacher": self._cfg.get("teacher", ""), "language": self._cfg.get("language", "English"),
-                "folder": str(self._dir), "groups": [{"id": str(c), "title": t} for c, t in self._engine.groups()]}
+                "folder": str(self._dir), "code": self._code, "groups": [{"id": str(c), "title": t} for c, t in self._engine.groups()]}
 
     # ----- help and updates -----
     def help(self):
@@ -139,15 +174,15 @@ class Api:
 
     # ----- settings -----
     def find_teacher(self, token):
-        """Who pressed Start in the bot's private chat. Only possible while the bot is not running."""
+        """Who sent the code shown in the app to the bot's private chat. Works only while the bot is not running."""
         try:
             for u in reversed(self._connect(token.strip())("getUpdates", timeout=0)):
                 m = u.get("message", {})
-                if m.get("chat", {}).get("type") == "private":
+                if m.get("chat", {}).get("type") == "private" and m.get("text", "").strip() == self._code:
                     return {"id": m["from"]["id"], "name": m["from"].get("first_name", "")}
         except (ApiError, OSError) as e:
             raise ValueError(readable(e)) from None
-        raise ValueError("Бот не видит сообщений. Напишите ему что-нибудь в личный чат и повторите.")
+        raise ValueError(f"Код пока не пришёл. Отправьте {self._code} своему боту в личный чат и повторите.")
 
     def save_settings(self, token, teacher, language):
         token = token.strip() or self._cfg.get("token", "")
@@ -162,9 +197,7 @@ class Api:
         self._start()
 
     def _save_cfg(self):
-        fd = os.open(self._file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self._cfg, f)
+        write_safely(self._file, json.dumps(self._cfg))
 
     # ----- library -----
     def library(self):
@@ -195,8 +228,10 @@ class Api:
         self._engine.bank_add(topic.strip(), pool)
         if qid is None:
             return self._engine.create(topic.strip(), pool, int(per_student))
+        old = self._engine.quiz(int(qid))
         if not self._engine.edit(int(qid), topic.strip(), pool, int(per_student)):
             raise ValueError("Тест уже отправлен, изменить его нельзя. Сделайте копию.")
+        self._engine.bank_correct(old["pool"], pool)
         return int(qid)
 
     def delete_quiz(self, qid):
@@ -263,8 +298,7 @@ class Api:
         return cfg
 
     def _write_config(self, provider, model, url):
-        (self._dir / "config.json").write_text(
-            json.dumps({"provider": provider, "model": model, "ollama_url": url}, indent=2), "utf-8")
+        write_safely(self._dir / "config.json", json.dumps({"provider": provider, "model": model, "ollama_url": url}, indent=2))
 
     def ai(self):
         """Everything the models page shows. Keys themselves are never sent to the page."""
@@ -426,7 +460,7 @@ class Api:
             raise ValueError("Тест не найден.")
 
         def send(c):
-            if self._engine.is_open(qid, c):
+            if self._engine.is_open(qid, c) and not self._engine.can_repeat(qid, c):
                 raise ValueError("Этот тест там уже открыт.")
             bot.post_test(qid, c)
         with self._publishing:                  # a double click must not post twice
@@ -529,7 +563,7 @@ class Api:
 
 
 def shown(column, x):
-    return "" if x is None else " ".join(str(x).split()) if not isinstance(x, (int, float)) else f"{x:.0%}" if column == "%" else ru(x)
+    return "" if x is None else " ".join(str(x).split()) if not isinstance(x, (int, float)) else percent(x) if column == "%" else ru(x)
 
 
 def as_text(columns, rows):
@@ -581,6 +615,10 @@ button{{font:inherit;padding:9px 16px}}@media print{{button{{display:none}}}}</s
 <script>onload=()=>print()</script></html>"""
 
 
+def percent(x):
+    return f"{math.floor(x * 100 + .5)}%"       # rounds halves up, like the table on the screen
+
+
 def ru(x):
     return "" if x is None else num(x).replace(".", ",")
 
@@ -589,7 +627,7 @@ def report_html(blocks):
     e = lambda x: html.escape(str(x if x is not None else "нет ответа"))
     out = []
     for b in blocks:
-        rows = "".join(f"<tr><td>{e(s['student'])}<td>" + (f"{ru(s['score'])} из {s['questions']}<td>{s['score'] / s['questions']:.0%}" if s["done"]
+        rows = "".join(f"<tr><td>{e(s['student'])}<td>" + (f"{ru(s['score'])} из {s['questions']}<td>{percent(s['score'] / s['questions'])}" if s["done"]
                        else "не закончил(а)<td>") + f"<td>{e(s['finished'] or '')}" for s in b["students"])
         wrong = ""
         for s in b["students"]:
@@ -597,8 +635,8 @@ def report_html(blocks):
             if bad:
                 wrong += f"<h3>{e(s['student'])}</h3><ul>" + "".join(
                     f"<li>{e(a['question'])}<br>Ответ: {e(a['chosen'])}. Верно: <b>{e(a['correct'])}</b>" for a in bad) + "</ul>"
-        hard = "".join(f"<li>{e(h['question'])}: {h['share']:.0%} верно, ответов: {h['n']}" for h in b["hardest"])
-        avg = "нет" if b["average"] is None else f"{b['average']:.0%}"
+        hard = "".join(f"<li>{e(h['question'])}: {percent(h['share'])} верно, ответов: {h['n']}" for h in b["hardest"])
+        avg = "нет" if b["average"] is None else percent(b['average'])
         out.append(f"<section><h2>{e(b['topic'])}: {e(b['group'])}</h2><p>Начали: {len(b['students'])}. Закончили: {b['finished']}. "
                    f"Средний результат: <b>{avg}</b>. Тест {'открыт' if b['open'] else 'завершён'}.</p>"
                    + (f"<table><tr><th>Ученик<th>Балл<th>%<th>Когда закончил(а)</tr>{rows}</table>" if rows else "")
@@ -614,7 +652,7 @@ button{{font:inherit;padding:10px 18px}}@media print{{button{{display:none}}}}</
 
 
 def self_test():
-    """Run by the build, the installer and the updater before this version replaces another one."""
+    """Run by the build, the installers and the updater before this version replaces another one."""
     import certifi, openpyxl, webview
     if sys.platform == "win32":
         import clr                      # the Windows window needs it
@@ -624,17 +662,55 @@ def self_test():
     assert e.start(q, 1, "x", 1) and all((HERE / f).exists() for f in ("ui.html", "help.html"))
 
 
+def window_test(folder):
+    """Open the real window, hidden, on a copy of the data, and walk through its pages. No bot is started."""
+    import webview
+    api, result = Api(folder), []
+    window = webview.create_window("AnnaTeach test", str(HERE / "ui.html"), js_api=api, hidden=True)
+
+    def look():
+        try:
+            for page, title in (("ques", "Библиотека вопросов"), ("lib", "Тесты"), ("res", "Результаты"), ("grp", "Группы"), ("help", "Помощь")):
+                for _ in range(80):     # the title appears only after the page got its data; click again if startup got in between
+                    seen = window.evaluate_js("(document.querySelector('#main h2')||{}).textContent||''")
+                    if seen == title:
+                        break
+                    window.evaluate_js(f"if(document.querySelector('[data-v={page}]').getAttribute('aria-current')!=='page')"
+                                       f"document.querySelector('[data-v={page}]').click()")
+                    time.sleep(.25)
+                else:
+                    raise RuntimeError(f"page {page} did not open; on screen: {seen!r}, "
+                                       + str(window.evaluate_js("document.querySelector('#note').textContent")))
+            result.append("ok")
+        except Exception as e:
+            print("window test:", repr(e))
+        finally:
+            window.destroy()
+    window.events.loaded += lambda: threading.Thread(target=look, daemon=True).start()
+    webview.start()
+    assert result == ["ok"]
+
+
 def main(args):
     if "--self-test" in args:
         return self_test()
+    if "--window-test" in args:         # ANNATEACH_DATA must point to a temporary folder
+        return window_test(Path(os.environ["ANNATEACH_DATA"]))
     folder = data_dir()
     if FROZEN:
         sys.stdout = sys.stderr = open(folder / "app.log", "a", encoding="utf-8", buffering=1)
+    import webview
+    lock = only_one(folder)
+    if not lock:
+        if args:
+            raise RuntimeError("AnnaTeach is already running")
+        webview.create_window("AnnaTeach", html="<body style='font:18px system-ui;padding:30px'>AnnaTeach уже открыт. "
+                              "Найдите его окно, а это закройте.", width=460, height=180)
+        return webview.start()
     if "--update" in args:              # without a window; used to check releases
         updater.update(Engine(str(folder / "quiz.db")).db, folder, force="--force" in args,
                        start=not os.environ.get("ANNATEACH_NO_START"))
         return
-    import webview
     api = Api(folder)
     api._window = webview.create_window("AnnaTeach", str(HERE / "ui.html"), js_api=api, width=1120, height=780, min_size=(760, 560))
     webview.start()

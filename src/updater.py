@@ -1,11 +1,16 @@
 """Updates from GitHub Releases: find, download, verify, try out, then replace the app after it closes."""
-import hashlib, json, os, platform, re, shutil, sqlite3, subprocess, sys, urllib.request, zipfile
+import hashlib, json, os, platform, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request, zipfile
 from pathlib import Path
 from version import VERSION
 
 REPO = "stapsgs/annateach"
 WINDOWS = sys.platform == "win32"
 ASSET = "AnnaTeach-windows.zip" if WINDOWS else f"AnnaTeach-mac-{'arm64' if platform.machine() == 'arm64' else 'intel'}.zip"
+
+
+TEST = os.environ.get("ANNATEACH_TEST_RELEASE", "")         # release checks on GitHub, before publishing: this computer only
+if not re.fullmatch(r"http://127\.0\.0\.1:\d+", TEST):
+    TEST = ""
 
 
 class UpdateError(Exception):
@@ -22,10 +27,10 @@ def number(version):
 
 def latest():
     """The newest published version, with the files for this computer."""
-    with fetch(f"https://api.github.com/repos/{REPO}/releases/latest") as r:
+    with fetch(f"{TEST}/latest.json" if TEST else f"https://api.github.com/repos/{REPO}/releases/latest") as r:
         rel = json.load(r)
     files = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
-    prefix = f"https://github.com/{REPO}/releases/download/"
+    prefix = f"{TEST}/" if TEST else f"https://github.com/{REPO}/releases/download/"
     if not all(files.get(n, "").startswith(prefix) for n in (ASSET, "SHA256SUMS.txt")):
         raise UpdateError("Для этого компьютера в новой версии нет файла.")
     version = rel["tag_name"].lstrip("v")
@@ -70,12 +75,19 @@ def clean_env():
     return {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}     # the child is a new app, not a part of this one
 
 
-def try_out(app):
-    """Start the new version in self-test mode: a build that cannot run here is never installed."""
+def try_out(app, database=None):
+    """Run the new version here, with its real window (hidden) and a copy of the teacher's database, before trusting it."""
+    folder = Path(tempfile.mkdtemp(prefix="annateach-test-"))
     try:
-        ok = subprocess.run([program(app), "--self-test"], timeout=120, env=clean_env(), capture_output=True).returncode == 0
+        if database:
+            shutil.copy(database, folder / "quiz.db")
+        env = {**clean_env(), "ANNATEACH_DATA": str(folder)}
+        ok = all(subprocess.run([program(app), test], timeout=120, env=env, capture_output=True).returncode == 0
+                 for test in ("--self-test", "--window-test"))
     except (OSError, subprocess.TimeoutExpired):
         ok = False
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
     if not ok:
         raise UpdateError("Новая версия не запускается на этом компьютере. Осталась прежняя.")
 
@@ -86,6 +98,8 @@ def installed_app():
     app = exe.parent if WINDOWS else exe.parents[2]
     if not getattr(sys, "frozen", False):
         raise UpdateError("Приложение запущено из исходного кода. Обновите его командой git pull.")
+    if "previous" in app.name.lower() or app.parent.name == "previous":
+        raise UpdateError("Это сохранённая прежняя версия. Установите новую командой из раздела «Помощь», данные сохранятся.")
     if "AppTranslocation" in str(app) or not os.access(app.parent, os.W_OK) or not os.access(app, os.W_OK):
         raise UpdateError("Нет прав на замену приложения. Установите его командой из раздела «Помощь», данные сохранятся.")
     return app
@@ -94,7 +108,6 @@ def installed_app():
 def backup(db, folder, keep=5):
     """Copy the database safely while it is in use; the newest copies are kept."""
     folder.mkdir(parents=True, exist_ok=True)
-    import time
     target = folder / f"quiz-{time.strftime('%Y%m%d-%H%M%S')}-v{VERSION}.db"
     copy = sqlite3.connect(target)
     try:
@@ -107,6 +120,7 @@ def backup(db, folder, keep=5):
 
 
 MAC = r'''
+[ "$2" = "$4" ] && exit 1
 i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 240 ] && exit 1; sleep 0.25; done
 rm -rf "$4"
 if mv "$2" "$4"; then mv "$3" "$2" || { rm -rf "$2"; mv "$4" "$2"; }; fi
@@ -133,7 +147,8 @@ if ($Start) { Start-Process -FilePath (Join-Path $Old 'AnnaTeach.exe') }
 
 def replace_after_exit(app, new, data, pid, start=True):
     """A small helper outlives this process, swaps the apps and starts the new one. The old one is kept in `previous`."""
-    previous = data / "previous" / app.name
+    # Windows cannot move folders between disks, so there the old version stays beside the new one
+    previous = app.with_name(app.name + ".previous") if WINDOWS else data / "previous" / app.name
     previous.parent.mkdir(parents=True, exist_ok=True)
     args = [str(pid), str(app), str(new), str(previous), "1" if start else "0"]
     quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": clean_env(), "cwd": str(data)}
@@ -156,7 +171,6 @@ def update(db, data, progress=lambda step, done=0, total=0: None, force=False, s
     archive = download(info, data / "updates", lambda d, t: progress("download", d, t))
     progress("check")
     new = unpack(archive)
-    try_out(new)
-    backup(db, data / "backups")
+    try_out(new, backup(db, data / "backups"))
     replace_after_exit(app, new, data, os.getpid(), start)
     return info["version"]

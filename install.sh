@@ -5,12 +5,13 @@ set -euo pipefail
 
 main() {
   [ "$(uname)" = Darwin ] || { echo "Этот установщик только для Mac."; exit 1; }
-  local kind=intel base=https://github.com/stapsgs/annateach/releases/latest/download dest tmp name app
+  local kind=intel base="${ANNATEACH_BASE:-https://github.com/stapsgs/annateach/releases/latest/download}" dest tmp name app old
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ] && kind=arm64
   name="AnnaTeach-mac-$kind.zip"
   dest="${ANNATEACH_DIR:-/Applications}"
   [ -w "$dest" ] || { dest="$HOME/Applications"; mkdir -p "$dest"; }
   app="$dest/AnnaTeach.app"
+  old="$HOME/Library/Application Support/AnnaTeach/previous/AnnaTeach.app"
   tmp="$(mktemp -d)"; trap "rm -rf '$tmp'" EXIT
 
   echo "Скачиваю AnnaTeach…"
@@ -25,9 +26,12 @@ main() {
     echo "Сохраните работу и закройте AnnaTeach. Жду…"
     while pgrep -f "$app/Contents/MacOS/AnnaTeach" >/dev/null; do sleep 1; done
   fi
-  if [ -e "$app" ]; then mv "$app" "$tmp/old.app"; fi
+  if [ -e "$app" ]; then              # the old version is kept, never deleted before the new one is in place
+    mkdir -p "$(dirname "$old")"; rm -rf "$old"; mv "$app" "$old"
+  fi
   if ! mv "$tmp/new/AnnaTeach.app" "$app"; then
-    rm -rf "$app"; [ -e "$tmp/old.app" ] && mv "$tmp/old.app" "$app"
+    rm -rf "$app"
+    if [ -e "$old" ]; then ditto "$old" "$app" || echo "Прежняя версия сохранена здесь: $old"; fi
     echo "Не удалось установить."; exit 1
   fi
   echo "Готово: $app"
