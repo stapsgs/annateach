@@ -1,5 +1,5 @@
 """Telegram layer. Run on the teacher's computer: BOT_TOKEN=... TEACHER_ID=... python3 bot.py"""
-import http.client, json, os, sqlite3, threading, time, urllib.error, urllib.request
+import http.client, json, math, os, sqlite3, threading, time, urllib.error, urllib.request
 import engine
 from engine import Engine, NoFreeSet, LETTERS, generate, parse_own, self_check
 
@@ -33,10 +33,16 @@ def telegram(token):
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)["result"]
         except urllib.error.HTTPError as e:
+            if e.code >= 500:                   # a server failure does not say whether the request was carried out
+                raise ConnectionError(f"Telegram error {e.code}") from None
             raise ApiError(e.read().decode(errors="replace")) from None
         except (ValueError, KeyError, TypeError, http.client.HTTPException) as e:     # a reply that was cut off or is not JSON
             raise ConnectionError(f"bad reply: {type(e).__name__}") from None
     return call
+
+
+def percent(x):
+    return f"{math.floor(x * 100 + .5)}%"       # rounds halves up, like the table on the screen
 
 
 def num(x):
@@ -71,7 +77,7 @@ class Bot:
         text = (f"Question {p + 1} of {total} · {'select ALL correct' if multi else 'select ONE'}\n\n{it['question']}\n\n"
                 + "\n".join(f"{LETTERS[i]}. {o}" for i, o in enumerate(it["options"])))
         mark = ("☑️ ", "⬜ ") if multi else ("🔘 ", "")
-        picks = [button(mark[i not in it["chosen"]] + LETTERS[i], f"p:{qid}:{p}:{i}") for i in range(len(it["options"]))]
+        picks = [button(mark[i not in it["chosen"]] + LETTERS[i], f"p:{qid}:{p}:{i}:{int(i not in it['chosen'])}") for i in range(len(it["options"]))]
         nav = [button("‹ Back", f"g:{qid}:{p - 1}")] if p else []
         nav += [button("Next ›", f"g:{qid}:{p + 1}")] if p + 1 < total else []
         rows = [picks[i:i + 4] for i in range(0, len(picks), 4)] + [nav]
@@ -123,11 +129,11 @@ class Bot:
         for i in range(0, len(text), 4000):
             self.api("sendMessage", chat_id=chat or self.teacher, text=text[i:i + 4000])
 
-    def make_draft(self, topic, count=None):
+    def make_draft(self, topic, count=None, choice=None):
         """With a count: single-answer questions only, and a pool three times the set so that sets differ."""
         try:
             size = (3 * count, 0) if count else self.pool_size
-            ask = engine.make_ask(**engine.CURRENT)         # the same model to the end, even if the choice changes
+            ask = engine.make_ask(**(choice or engine.CURRENT))         # the same model to the end, even if the choice changes
             pool, rejected = generate(topic, *size, language=self.language, ask=ask)
             if not pool:
                 return self.say("The model returned no usable questions. Try a more specific topic.")
@@ -171,6 +177,7 @@ class Bot:
         """Post the Start message; raises if Telegram did not accept it."""
         q = self.engine.quiz(qid)
         self.check_unique(qid, chat_id)
+        again = self.engine.can_repeat(qid, chat_id)
         self.engine.publish(qid, chat_id)       # open first, so the earliest tap is accepted
         try:
             self.api("sendMessage", chat_id=chat_id,
@@ -178,7 +185,8 @@ class Bot:
                           "Only you will see your questions. Press Start again at any time to continue.",
                      reply_markup={"inline_keyboard": [[button("Start", f"s:{qid}")]]})
         except ApiError:                        # refused for certain: as if it was never sent
-            self.engine.withdraw(qid, chat_id)
+            if not again:                       # but an earlier unconfirmed message may be in the group: then stay open
+                self.engine.withdraw(qid, chat_id)
             raise
         except OSError:                         # no answer: students may already see it, so it stays open
             raise SendUnknown("Telegram did not confirm. Check the group: if the test is there, all is well; "
@@ -227,7 +235,7 @@ class Bot:
             return
         if m["new_chat_member"]["status"] in ("left", "kicked"):
             self.engine.save_group(chat["id"], chat["title"], active=False)
-        elif m["from"]["id"] == self.teacher:   # strangers may add the bot too; ignore their groups
+        elif m["from"]["id"] == self.teacher and m.get("old_chat_member", {}).get("status", "left") in ("left", "kicked"):   # strangers may add the bot too; ignore their groups
             self.engine.save_group(chat["id"], chat["title"])
             self.say(f"Group connected: {chat['title']}")
 
@@ -244,9 +252,10 @@ class Bot:
             count, topic = (int(first), rest.strip()) if first.isdecimal() and rest.strip() else (None, arg.strip())
             if count is not None and not 1 <= count <= 10:
                 return self.say("Choose from 1 to 10 questions per student, for example: /new 3 Present Perfect, B1")
-            self.say(f"Generating with {engine.CURRENT['model']}"
-                     f"{'' if engine.CURRENT['provider'] == 'ollama' else ' (paid)'}, please wait…")
-            threading.Thread(target=self.make_draft, args=(topic, count), daemon=True).start()
+            choice = dict(engine.CURRENT)       # what is announced is what is used
+            self.say(f"Generating with {choice['model']}"
+                     f"{'' if choice['provider'] == 'ollama' else ' (paid)'}, please wait…")
+            threading.Thread(target=self.make_draft, args=(topic, count, choice), daemon=True).start()
             return
         if cmd == "/own" and private:
             return self.own_draft(arg)
@@ -275,10 +284,10 @@ class Bot:
         table, hardest = self.engine.results(qid, chat_id)
         title, is_open = next((t, o) for c, t, o in self.engine.posts(qid) if c == chat_id)
         out = [f"Test #{qid} · {title} · {'open' if is_open else 'finished'}"]
-        out += [f"{name}: " + ("in progress" if s is None else f"{num(s)}/{n} ({s / n:.0%})") for name, s, n in table]
+        out += [f"{name}: " + ("in progress" if s is None else f"{num(s)}/{n} ({percent(s / n)})") for name, s, n in table]
         if hardest:
             out.append("\nHardest questions:")
-            out += [f"{avg:.0%} of {n} answers: {q}" for avg, n, q in hardest[:3]]
+            out += [f"{percent(avg)} of {n} answers: {q}" for avg, n, q in hardest[:3]]
         return "\n".join(out)
 
     def handle(self, update):
@@ -290,39 +299,51 @@ class Bot:
             self.on_message(update["message"])
 
     def process(self, u):
-        """Handle one update. A tap is safe to repeat (see Engine.act), so it is retried until it is saved and shown."""
-        tap, db_waits, net_waits = "callback_query" in u, [1, 3, 10], [1]
+        """Handle one update. A student's tap is safe to repeat (see Engine.act), so while the database cannot save,
+        it is tried again and again; Telegram keeps the later ones meanwhile. Returns False if stopped before it was saved."""
+        tap = "callback_query" in u and not u["callback_query"].get("data", "").startswith("t:")
+        safe, waits, net_tries = tap or "my_chat_member" in u, [1, 3, 10], 1
         while True:
             try:
                 self.update_id = u["update_id"]
-                if tap or self.engine.first_time(u["update_id"]):
+                if safe or self.engine.first_time(u["update_id"]):
                     self.handle(u)
-                return
-            except (sqlite3.Error, OSError) as e:
+                return True
+            except sqlite3.OperationalError as e:       # disk full, locked, unreadable
+                print("not saved:", repr(e))
+                if not waits and not safe:
+                    return True
+                self.status = "disk error"
+                for _ in range(waits.pop(0) if waits else 10):
+                    time.sleep(1)
+                    if not self.running:
+                        return False
+            except OSError as e:
                 print("update failed:", repr(e))
-                waits = db_waits if isinstance(e, sqlite3.Error) else net_waits if tap else []
-                if not waits:
-                    return
-                time.sleep(waits.pop(0))
+                if not tap or not net_tries:
+                    return True
+                net_tries -= 1
+                time.sleep(1)
             except Exception as e:
-                return print("update failed:", repr(e))
+                print("update failed:", repr(e))
+                return True
 
     def run(self):
         offset = 0
         while self.running:
             try:
                 updates = self.api("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query", "my_chat_member"])
+                updates = [(u["update_id"], u) for u in updates]
             except Exception as e:      # whatever goes wrong here, keep polling
                 print("getUpdates:", repr(e))
                 self.status = "conflict" if "Conflict" in str(e) else "bad token" if "Unauthorized" in str(e) else "offline"
                 time.sleep(3)
                 continue
             self.status = "online"
-            if not self.running:        # stopped while waiting: leave these updates to the next bot
-                return
-            for u in updates:
-                self.process(u)
-                offset = u["update_id"] + 1
+            for number, u in updates:
+                if not self.running or not self.process(u):     # leave the rest to the next start
+                    return
+                self.status, offset = "online", number + 1
 
 
 if __name__ == "__main__":

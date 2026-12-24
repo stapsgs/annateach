@@ -138,8 +138,11 @@ for ($i = 0; $i -lt 40 -and -not $moved; $i++) {
   } catch { Start-Sleep -Milliseconds 500 }
 }
 if ($moved) {
-  try { Move-Item -LiteralPath $New -Destination $Old -ErrorAction Stop }
-  catch { if (-not (Test-Path -LiteralPath $Old)) { Move-Item -LiteralPath $Previous -Destination $Old } }
+  try { Copy-Item -LiteralPath $New -Destination $Old -Recurse -ErrorAction Stop; Remove-Item -LiteralPath $New -Recurse -Force -ErrorAction SilentlyContinue }
+  catch {
+    if (Test-Path -LiteralPath $Old) { Remove-Item -LiteralPath $Old -Recurse -Force }
+    Move-Item -LiteralPath $Previous -Destination $Old
+  }
 }
 if ($Start) { Start-Process -FilePath (Join-Path $Old 'AnnaTeach.exe') }
 '''

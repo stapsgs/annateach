@@ -36,7 +36,7 @@ const api=()=>window.pywebview.api;
 const note=t=>{$('#note').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#note').textContent='',8000)};
 const run=async(b,f)=>{if(b)b.disabled=true;try{return await f()}catch(e){note(e.message||String(e));}finally{if(b)b.disabled=false}};
 const summary=(r,ok)=>r.map(x=>x.error?`${x.group}: ${x.error}`:`${x.group}: ${ok}`).join('\n');
-const words={online:'Бот работает',connecting:'Подключение…',offline:'Нет связи с Telegram',conflict:'Бот уже запущен в другом месте','bad token':'Неверный токен бота','not set':'Бот не настроен'};
+const words={online:'Бот работает',connecting:'Подключение…',offline:'Нет связи с Telegram',conflict:'Бот уже запущен в другом месте','bad token':'Неверный токен бота','disk error':'Не удаётся сохранить данные: проверьте место на диске','not set':'Бот не настроен'};
 async function refresh(){st=await api().state();$('#status').textContent=(words[st.status]||st.status)+(st.name?'\n@'+st.name:'')}
 // one group per send for now; the Python side already takes a list, so several groups only need checkboxes here
 let last='',lastPrompt='',seen='';
@@ -61,7 +61,7 @@ async ques(){
     try{const r=await api().generate(lastPrompt,Number($('#c').value)||0,!!$('#k').value,mc.slice(0,2));edit({bank:true,id:null,topic,per_student:0,pool:r.pool,info:`Модель ${r.model}, ${r.seconds} с. Вопросов: ${r.pool.length}, из них отмечено при самопроверке: ${r.pool.filter(x=>x.flag).length}.`})}
     finally{clearInterval(t);no.textContent='Отмена';no.onclick=old}})};
   $('#mk').onclick=()=>{const p=q.filter(x=>on.has(x.id));if(!p.length)return note('Отметьте вопросы.');edit({id:null,topic:p[0].topic,per_student:Math.min(3,p.length),pool:p})};
-  $('#uni').onclick=()=>{if(!q.length)return note('Сначала добавьте вопросы.');ask(`<h3>Уникальный тест каждому ученику</h3><p>Каждый нажмёт Start и получит набор, которого нет ни у кого другого. Отдельные вопросы могут повторяться у разных учеников.</p><label><span>Тема</span><select id="t">${opts}</select></label><label><span>Вопросов каждому ученику</span><input id="c" type="number" min="1" value="3"></label>${groupPick()}`,'Отправить',async()=>{const g=picked(dlg);if(!g.length){note('Выберите группу.');return false}const r=await api().send_unique($('#t').value,Number($('#c').value)||0,g);note(summary(r,'отправлено'));if(r.every(x=>x.error))return false});const t=$('#ft').value;if(t)$('#t').value=t};
+  $('#uni').onclick=()=>{if(!q.length)return note('Сначала добавьте вопросы.');ask(`<h3>Уникальный тест каждому ученику</h3><p>Каждый нажмёт Start и получит набор, которого нет ни у кого другого. Отдельные вопросы могут повторяться у разных учеников.</p><label><span>Тема</span><select id="t">${opts}</select></label><label><span>Вопросов каждому ученику</span><input id="c" type="number" min="1" value="3"></label>${groupPick()}`,'Отправить',async()=>{const g=picked(dlg);if(!g.length){note('Выберите группу.');return false}const r=await api().send_unique($('#t').value,Number($('#c').value)||0,g);note(summary(r,'отправлено'));if(r.every(x=>x.error&&!x.unsure))return false});const t=$('#ft').value;if(t)$('#t').value=t};
   $('#list').onclick=e=>{const s=e.target.dataset;if(s.s)e.target.checked?on.add(+s.s):on.delete(+s.s);if(s.e){const x=q.find(y=>y.id==s.e);edit({bank:true,id:x.id,topic:x.topic,per_student:0,pool:[x]})};if(s.d)ask('<h3>Удалить вопрос из библиотеки?</h3><p>В готовых тестах и результатах он останется.</p>','Удалить',async()=>{await api().delete_question(s.d);views.ques()})};
 },
 async lib(){

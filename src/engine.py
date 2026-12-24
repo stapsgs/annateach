@@ -131,12 +131,13 @@ def self_check(pool, ask=ask_model):
 
 
 # ---------- scoring ----------
-def score_one(kind, correct, chosen):
+def score_one(kind, correct, chosen, n_options):
     correct, chosen = set(correct), set(chosen)
     if kind == "single":
         return float(chosen == correct)
-    # each wrong pick cancels one right pick, so ticking everything does not pay
-    return max(0.0, (len(chosen & correct) - len(chosen - correct)) / len(correct))
+    # each wrong pick cancels one right pick, or more where wrong options are few, so ticking everything gives 0
+    penalty = max(1 / len(correct), 1 / max(1, n_options - len(correct)))
+    return max(0.0, len(chosen & correct) / len(correct) - len(chosen - correct) * penalty)
 
 
 # ---------- storage + student attempts ----------
@@ -211,7 +212,7 @@ class Engine:
                 items = json.loads(raw)
                 if any("score" not in it for it in items):
                     for it in items:
-                        it.setdefault("score", score_one(it["kind"], it["correct"], it["chosen"]))
+                        it.setdefault("score", score_one(it["kind"], it["correct"], it["chosen"], math.inf))  # the rule of that time
                     self.db.execute("UPDATE attempt SET items=? WHERE quiz_id=? AND user_id=?", (json.dumps(items), qid, uid))
             self.db.execute("DROP VIEW IF EXISTS result")
             self.db.execute("""CREATE VIEW result AS SELECT a.quiz_id, q.topic, a.chat_id, g.title AS group_title, a.user_id,
@@ -309,12 +310,15 @@ class Engine:
                                        (topic, norm(q["question"]), json.dumps({**q, "flag": None}), now())).rowcount for q in pool)
 
     def bank_correct(self, old, new):
-        """The teacher changed questions of a draft: make the same corrections in the library."""
+        """The teacher changed questions of a draft: make the same corrections in the library.
+        A library question that was itself changed since then is left alone."""
+        parts = ("question", "correct", "wrong", "explanation", "kind")
         before = {norm(q["question"]): q for q in old}
         with self._tx():
             for q in new:
                 was = before.get(norm(q["question"]))
-                if was and any(was[k] != q[k] for k in ("question", "correct", "wrong", "explanation", "kind")):
+                row = self.db.execute("SELECT body FROM question WHERE key=?", (norm(q["question"]),)).fetchone()
+                if was and row and all(json.loads(row[0]).get(k) == was[k] for k in parts):
                     self.db.execute("UPDATE question SET body=? WHERE key=?", (json.dumps({**q, "flag": None}), norm(q["question"])))
 
     def bank(self):
@@ -435,8 +439,9 @@ class Engine:
                 raise NoFreeSet
         return best
 
-    def act(self, qid, uid, action, item=None, option=None, update_id=None):
+    def act(self, qid, uid, action, item=None, option=None, on=None, update_id=None):
         """Apply a tap: 'pick', 'go' or 'submit'. Returns the attempt, or None if it cannot be changed.
+        `on` says whether the option should end up ticked, so a double tap cannot undo itself; None (old buttons) flips it.
         A repeated update_id changes nothing, so a tap is counted once however often Telegram delivers it."""
         with self._tx():
             a = self.attempt(qid, uid)
@@ -449,7 +454,8 @@ class Engine:
                 if it["kind"] == "single":
                     it["chosen"] = [option]
                 else:
-                    it["chosen"] = sorted(set(it["chosen"]) ^ {option})
+                    on = option not in it["chosen"] if on is None else on
+                    it["chosen"] = sorted(set(it["chosen"]) | {option} if on else set(it["chosen"]) - {option})
                 a["pos"] = item
             elif action == "go" and 0 <= item < len(a["items"]):
                 a["pos"] = item
@@ -463,7 +469,7 @@ class Engine:
     def _finish(self, a):
         a["done"] = True
         for it in a["items"]:
-            it["score"] = score_one(it["kind"], it["correct"], it["chosen"])
+            it["score"] = score_one(it["kind"], it["correct"], it["chosen"], len(it["options"]))
         a["score"] = sum(it["score"] for it in a["items"])
 
     def _save(self, qid, uid, a):
@@ -490,6 +496,6 @@ class Engine:
         stats = {}
         for a in attempts:
             for it in a["items"] if a["done"] else []:
-                stats.setdefault(it["question"], []).append(score_one(it["kind"], it["correct"], it["chosen"]))
+                stats.setdefault(it["question"], []).append(it["score"])
         hardest = sorted((sum(v) / len(v), len(v), q) for q, v in stats.items())
         return table, hardest

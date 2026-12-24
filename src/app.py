@@ -1,5 +1,5 @@
 """Desktop app for the teacher (Mac and Windows): python3 app.py. Needs: pip install pywebview certifi openpyxl"""
-import html, json, math, random, os, re, shutil, sqlite3, sys, threading, time, webbrowser
+import html, json, random, os, re, shutil, sqlite3, sys, threading, time, webbrowser
 from pathlib import Path
 
 FROZEN = getattr(sys, "frozen", False)
@@ -7,7 +7,7 @@ if FROZEN and sys.platform == "darwin":     # a packaged app cannot rely on this
     import certifi
     os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
-from bot import ApiError, Bot, NotEnoughQuestions, SendUnknown, num, telegram
+from bot import ApiError, Bot, NotEnoughQuestions, SendUnknown, percent, num, telegram
 import engine, models, updater
 from version import VERSION
 from engine import Engine, generate, parse_own, problem_with, self_check, norm
@@ -48,9 +48,12 @@ PROBLEMS = {"question empty or too long": "нет текста вопроса и
             "single needs exactly 1 correct": "отметьте верный ответ", "no wrong options": "нужен хотя бы один неверный ответ"}
 
 
+SAVING = threading.Lock()
+
+
 def write_safely(path, text):
     """Replace a file in one step: after a crash or a full disk the old one is still whole. Readable by this user only."""
-    temp = path.with_name(path.name + ".new")
+    temp = path.with_name(f"{path.name}.{threading.get_ident()}.new")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
@@ -92,7 +95,7 @@ def readable(e):
 
 class Api:
     """Everything the window can ask for. Names starting with _ are not visible to the page."""
-    def __init__(self, folder, connect=telegram):
+    def __init__(self, folder, connect=telegram, start=True):
         self._dir, self._connect = Path(folder), connect
         self._engine, self._bot, self._name = Engine(str(self._dir / "quiz.db")), None, ""
         self._file = self._dir / "settings.json"
@@ -111,7 +114,8 @@ class Api:
             self._config()
         except ValueError as e:         # shown again on the settings page
             print(e)
-        self._start()
+        if start:
+            self._start()
 
     def _start(self):
         if self._bot:
@@ -179,6 +183,7 @@ class Api:
             for u in reversed(self._connect(token.strip())("getUpdates", timeout=0)):
                 m = u.get("message", {})
                 if m.get("chat", {}).get("type") == "private" and m.get("text", "").strip() == self._code:
+                    self._code = f"{random.SystemRandom().randrange(10**6):06}"      # each code works once
                     return {"id": m["from"]["id"], "name": m["from"].get("first_name", "")}
         except (ApiError, OSError) as e:
             raise ValueError(readable(e)) from None
@@ -197,7 +202,8 @@ class Api:
         self._start()
 
     def _save_cfg(self):
-        write_safely(self._file, json.dumps(self._cfg))
+        with SAVING:
+            write_safely(self._file, json.dumps(self._cfg))
 
     # ----- library -----
     def library(self):
@@ -451,7 +457,7 @@ class Api:
                 action(c)
                 out.append({"group": titles[c], "error": None})
             except (ApiError, OSError, ValueError) as e:
-                out.append({"group": titles.get(c, str(c)), "error": readable(e)})
+                out.append({"group": titles.get(c, str(c)), "error": readable(e), "unsure": isinstance(e, SendUnknown)})
         return out
 
     def publish(self, qid, chats):
@@ -615,10 +621,6 @@ button{{font:inherit;padding:9px 16px}}@media print{{button{{display:none}}}}</s
 <script>onload=()=>print()</script></html>"""
 
 
-def percent(x):
-    return f"{math.floor(x * 100 + .5)}%"       # rounds halves up, like the table on the screen
-
-
 def ru(x):
     return "" if x is None else num(x).replace(".", ",")
 
@@ -665,7 +667,7 @@ def self_test():
 def window_test(folder):
     """Open the real window, hidden, on a copy of the data, and walk through its pages. No bot is started."""
     import webview
-    api, result = Api(folder), []
+    api, result = Api(folder, start=False), []
     window = webview.create_window("AnnaTeach test", str(HERE / "ui.html"), js_api=api, hidden=True)
 
     def look():

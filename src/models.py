@@ -34,8 +34,8 @@ def http(url, body=None, head=None, method=None, timeout=240):
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")
         for value in (head or {}).values():             # a service may repeat the key in its error text
-            if len(secret := value.split()[-1]) > 11:
-                detail = detail.replace(secret, "…")
+            for secret in value.split()[-1:]:
+                detail = detail.replace(secret, "…") if len(secret) > 5 and secret != head.get("anthropic-version") else detail
         try:
             err = json.loads(detail)["error"]
             detail = err["message"] if isinstance(err, dict) else err

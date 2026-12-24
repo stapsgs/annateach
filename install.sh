@@ -5,7 +5,8 @@ set -euo pipefail
 
 main() {
   [ "$(uname)" = Darwin ] || { echo "Этот установщик только для Mac."; exit 1; }
-  local kind=intel base="${ANNATEACH_BASE:-https://github.com/stapsgs/annateach/releases/latest/download}" dest tmp name app old
+  local kind=intel base=https://github.com/stapsgs/annateach/releases/latest/download dest tmp name app old
+  [ "${ANNATEACH_BASE:-}" = http://127.0.0.1:8123 ] && base="$ANNATEACH_BASE"      # release checks on GitHub only
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ] && kind=arm64
   name="AnnaTeach-mac-$kind.zip"
   dest="${ANNATEACH_DIR:-/Applications}"

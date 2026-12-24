@@ -4,7 +4,7 @@
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $base = if ($env:ANNATEACH_BASE) { $env:ANNATEACH_BASE } else { 'https://github.com/stapsgs/annateach/releases/latest/download' }
+  $base = if ($env:ANNATEACH_BASE -eq 'http://127.0.0.1:8123') { $env:ANNATEACH_BASE } else { 'https://github.com/stapsgs/annateach/releases/latest/download' }
   $name = 'AnnaTeach-windows.zip'
   $app = Join-Path $env:LOCALAPPDATA 'Programs\AnnaTeach'
   $exe = Join-Path $app 'AnnaTeach.exe'

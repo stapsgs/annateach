@@ -103,6 +103,10 @@ class AppTest(unittest.TestCase):
         fixed = [{**self.q[0], "correct": ["no"], "wrong": ["yes", "maybe"]}, *self.q[1:]]
         self.api.save_quiz(qid, "Verbs", 1, fixed)
         self.assertEqual(self.api.questions()[0]["correct"], ["no"])
+        newer = {**fixed[0], "correct": ["maybe"], "wrong": ["yes", "no"]}          # then corrected in the library itself
+        self.api.save_questions(self.api.questions()[0]["id"], "Verbs", [newer])
+        self.api.save_quiz(qid, "Verbs", 1, [{**fixed[0], "explanation": "changed"}, *self.q[1:]])
+        self.assertEqual(self.api.questions()[0]["correct"], ["maybe"])
 
     def test_refused_send_leaves_an_editable_draft(self):
         qid = self.api.save_quiz(None, "Verbs", 1, self.q)

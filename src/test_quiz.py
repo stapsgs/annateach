@@ -1,5 +1,5 @@
 """python3 -m unittest  - no network, no AI, no Telegram account needed."""
-import io, sqlite3, tempfile, threading, unittest
+import io, sqlite3, tempfile, threading, unittest, urllib.error
 from pathlib import Path
 from unittest.mock import Mock, patch
 from bot import ApiError, Bot, telegram
@@ -159,7 +159,7 @@ class BotFlow(unittest.TestCase):
         with patch("bot.threading.Thread", lambda target, args, daemon: Mock(start=lambda: target(*args))):
             for text in ("3 Present Perfect, B1", "Photosynthesis, grade 7", "0 Verbs", "11 Verbs"):
                 self.command("/new " + text, chat="private")
-        self.assertEqual(made, [("Present Perfect, B1", 3), ("Photosynthesis, grade 7", None)])
+        self.assertEqual([m[:2] for m in made], [("Present Perfect, B1", 3), ("Photosynthesis, grade 7", None)])
 
     def test_counted_draft_gives_that_many_single_questions(self):
         with patch("bot.generate", lambda topic, s, m, **k: ([q(i) for i in range(s)] + [q(i, "multi") for i in range(m)], [])), \
@@ -218,6 +218,53 @@ class BotFlow(unittest.TestCase):
         for _ in range(3):
             self.bot.process(update)
         self.assertEqual(self.engine.attempt(self.qid, 10)["items"][0]["chosen"], [1])
+        on = self.tg.screens[10]["reply_markup"]["inline_keyboard"][0][2]["callback_data"]       # a real double tap: two updates
+        for n in (80, 81):
+            self.bot.process({"update_id": n, "callback_query": {**update["callback_query"], "data": on}})
+        self.assertEqual(self.engine.attempt(self.qid, 10)["items"][0]["chosen"], [1, 2])
+        off = self.tg.screens[10]["reply_markup"]["inline_keyboard"][0][2]["callback_data"]
+        self.bot.process({"update_id": 82, "callback_query": {**update["callback_query"], "data": off}})
+        self.assertEqual(self.engine.attempt(self.qid, 10)["items"][0]["chosen"], [1])
+
+    def test_long_disk_failure_keeps_the_answer(self):
+        self.qid = self.engine.create("M", [q(1)], 1)
+        self.teacher_tap("publish")
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.tg.owner["x"] = 10
+        update = {"update_id": 90, "callback_query": {"id": "x", "from": {"id": 10, "first_name": "S"}, "data": f"p:{self.qid}:0:1:1",
+                                                      "message": {"chat": {"id": GROUP}, "ephemeral_message_id": 10}}}
+        save, fails = self.engine._save, [sqlite3.OperationalError("full")] * 30
+
+        def flaky(*a):
+            if fails:
+                raise fails.pop()
+            save(*a)
+        with patch.object(self.engine, "_save", flaky), patch("bot.time.sleep"):
+            self.assertTrue(self.bot.process(update))
+        self.assertEqual(self.engine.attempt(self.qid, 10)["items"][0]["chosen"], [1])
+        self.bot.running = False
+        with patch.object(self.engine, "_save", side_effect=sqlite3.OperationalError("full")), patch("bot.time.sleep"):
+            self.assertFalse(self.bot.process({**update, "update_id": 91}))     # stopped: Telegram will deliver it again
+
+    def test_refused_repeat_keeps_the_first_message_working(self):
+        answers = [ConnectionError("Telegram error 502"), ApiError("Too Many Requests")]
+
+        def failing(method, **p):
+            if method == "sendMessage" and p["chat_id"] == GROUP and answers:
+                raise answers.pop(0)
+            return self.tg(method, **p)
+        self.bot.api = failing
+        self.teacher_tap("publish")
+        self.teacher_tap("publish")
+        self.assertEqual(answers, [])
+        self.tap(10, f"s:{self.qid}", ephemeral=False)
+        self.assertTrue(self.engine.is_open(self.qid, GROUP) and self.engine.attempt(self.qid, 10))
+
+    def test_server_error_is_not_a_refusal(self):
+        for code, kind in ((502, OSError), (400, ApiError)):
+            error = urllib.error.HTTPError("u", code, "", {}, io.BytesIO(b"{}"))
+            with patch("bot.urllib.request.urlopen", side_effect=error), self.assertRaises(kind):
+                telegram("t")("sendMessage")
 
     def test_answer_survives_database_and_network_errors(self):
         self.qid = self.engine.create("M", [q(1)], 1)
@@ -315,11 +362,13 @@ class BotFlow(unittest.TestCase):
 
 class Rules(unittest.TestCase):
     def test_scoring(self):
-        self.assertEqual(score_one("single", [1], [1]), 1)
-        self.assertEqual(score_one("single", [1], [0]), 0)
-        self.assertEqual(score_one("multi", [0, 1], [0]), .5)
-        self.assertEqual(score_one("multi", [0, 1], [0, 1, 2]), .5)
-        self.assertEqual(score_one("multi", [0, 1], [0, 1, 2, 3]), 0)
+        self.assertEqual(score_one("single", [1], [1], 4), 1)
+        self.assertEqual(score_one("single", [1], [0], 4), 0)
+        self.assertEqual(score_one("multi", [0, 1], [0], 4), .5)
+        self.assertEqual(score_one("multi", [0, 1], [0, 1, 2], 4), .5)
+        self.assertEqual(score_one("multi", [0, 1], [0, 1, 2, 3], 4), 0)
+        self.assertEqual(score_one("multi", [*range(7)], [*range(8)], 8), 0)
+        self.assertEqual(score_one("multi", [0, 1, 2], [0, 1, 2], 4), 1)
 
     def test_bad_ai_output_is_rejected(self):
         self.assertIsNone(problem_with(q(1)))

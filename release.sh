@@ -14,7 +14,8 @@ echo "VERSION = \"$v\"" > src/version.py
 new="$(git ls-files --others --exclude-standard)"
 [ -z "$new" ] || { echo "New files are not published automatically. Add them with 'git add' or remove them:"; echo "$new"; exit 1; }
 git add -u
-if git grep --cached -nE '[0-9]{8,10}:[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{20,}'; then echo "This looks like a token or key. Nothing was published."; exit 1; fi
+found=0; git grep --cached -lE '[0-9]{8,10}:[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{20,}' || found=$?      # file names only
+[ "$found" = 1 ] || { echo "Token check failed, or these files look like they hold a token or key. Nothing was published."; exit 1; }
 git status --short
 git diff --cached --quiet || git commit -qm "Release $v"
 git tag "v$v"

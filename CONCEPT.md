@@ -79,7 +79,7 @@ Bot:      Send test #1 to which group?
 ## Scoring
 
 - Single: 1 or 0.
-- Multi: `max(0, (right picks − wrong picks) / number of correct options)`. Ticking everything does not pay.
+- Multi: `max(0, right / C − wrong × max(1/C, 1/W))`, where C and W are the numbers of correct and wrong options. Each wrong pick cancels at least one right pick, and ticking everything gives 0.
 - Variants differ, so difficulty differs a little. The report lists the hardest questions to expose bad ones.
 
 ## Limits and risks
