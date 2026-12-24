@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       arm:
-        description: Mac with an Apple processor (GitHub sometimes has none free of one kind)
+        description: Mac with an Apple processor (GitHub sometimes has none free of one kind); none = test only the others
         default: macos-15
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: ${{ fromJSON(format('["{0}", "macos-15-intel", "windows-2025"]', inputs.arm || vars.ARM_MAC || 'macos-15')) }}
+        os: ${{ fromJSON(inputs.arm == 'none' && '["macos-15-intel", "windows-2025"]' || format('["{0}", "macos-15-intel", "windows-2025"]', inputs.arm || vars.ARM_MAC || 'macos-15')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -47,7 +47,7 @@ jobs:
           merge-multiple: true
       - name: Checksums, and a stand-in for the release page
         run: |
-          cd files && test "$(ls *.zip | wc -l)" = 3 && sha256sum *.zip > SHA256SUMS.txt
+          cd files && test "$(ls *.zip | wc -l)" = ${{ inputs.arm == 'none' && 2 || 3 }} && sha256sum *.zip > SHA256SUMS.txt
           jq -n '{tag_name: "v0.0.0", body: "", assets: [$ARGS.positional[] | {name: ., browser_download_url: ("http://127.0.0.1:8123/" + .)}]}' --args *.zip SHA256SUMS.txt > latest.json
       - uses: actions/upload-artifact@v7
         with:
@@ -58,7 +58,7 @@ jobs:
     needs: pack
     strategy:
       matrix:
-        os: ${{ fromJSON(format('["{0}", "macos-15-intel", "windows-2025"]', inputs.arm || vars.ARM_MAC || 'macos-15')) }}
+        os: ${{ fromJSON(inputs.arm == 'none' && '["macos-15-intel", "windows-2025"]' || format('["{0}", "macos-15-intel", "windows-2025"]', inputs.arm || vars.ARM_MAC || 'macos-15')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
