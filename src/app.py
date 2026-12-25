@@ -433,6 +433,8 @@ class Api:
     def open_link(self, name):
         """Only these pages; the window cannot open arbitrary addresses."""
         links = {"ollama": "https://ollama.com/download", **{p: c["keys"] for p, c in models.CLOUD.items()}}
+        if name == "newgroup" and self._cfg.get("name"):        # Telegram asks which group to add the bot to, as an administrator
+            links[name] = f"https://t.me/{self._cfg['name']}?startgroup=connect&admin=restrict_members+delete_messages"
         url = links.get(name, name)
         if url in links.values() or url == "https://t.me/BotFather":
             webbrowser.open(url)
@@ -562,6 +564,55 @@ class Api:
             bot.api("sendMessage", chat_id=c, text=text)
             self._engine.log_message(c, text)
         return self._each_group(chats, send)
+
+    # ----- groups and their people -----
+    def group(self, chat):
+        """One group for the Groups page: everyone the program knows there, and what the bot may do."""
+        chat, bot = int(chat), self._need_bot()
+        if chat not in dict(self._engine.groups()):
+            raise ValueError("Группа не подключена.")
+        out = {"count": None, "can_remove": False, "error": None}
+        try:
+            out["count"] = bot.api("getChatMemberCount", chat_id=chat)
+            me = bot.api("getMe").get("id")
+            for a in bot.api("getChatAdministrators", chat_id=chat) or []:
+                if a["user"].get("id") == me:
+                    out["can_remove"] = a.get("status") == "creator" or bool(a.get("can_restrict_members"))
+                bot.meet({"id": chat, "type": "group"}, a["user"], "admin")
+        except (ApiError, OSError) as e:
+            out["error"] = readable(e)
+        teacher = int(self._cfg.get("teacher") or 0)
+        out["members"] = [{**m, "id": str(m["id"]), "teacher": m["id"] == teacher} for m in self._engine.members(chat)]
+        return out
+
+    def remove_student(self, chat, user):
+        """Remove a person from the Telegram group. They can come back by an invitation link."""
+        chat, user, bot = int(chat), int(user), self._need_bot()
+        who = next((m for m in self._engine.members(chat) if m["id"] == user), None)
+        if not who or chat not in dict(self._engine.groups()):
+            raise ValueError("Ученик не найден.")
+        if who["status"] == "admin" or user == int(self._cfg.get("teacher") or 0):
+            raise ValueError("Администратора группы убрать нельзя.")
+        try:
+            bot.api("banChatMember", chat_id=chat, user_id=user)
+            bot.api("unbanChatMember", chat_id=chat, user_id=user, only_if_banned=True)     # removed, not blocked for ever
+        except ApiError as e:
+            raise ValueError("Telegram не разрешил: сделайте бота администратором группы с правом блокировать участников. " + readable(e)) from None
+        self._engine.note_member(chat, user, who["name"], who.get("username", ""), "left")
+
+    def drop_group(self, chat):
+        """Disconnect a group: open tests are finished, results stay, the bot leaves the group."""
+        chat = int(chat)
+        if chat not in dict(self._engine.groups()):
+            raise ValueError("Группа не подключена.")
+        if self._bot and self._bot.status == "disk error":
+            raise ValueError("Ответы учеников сейчас не сохраняются: проверьте место на диске и повторите позже.")
+        self._engine.drop_group(chat)
+        try:
+            self._need_bot().api("leaveChat", chat_id=chat)
+        except (ApiError, OSError, ValueError) as e:
+            return {"left": False, "error": readable(e)}
+        return {"left": True, "error": None}
 
     def messages(self):
         return [{"group": str(g), "text": t, "at": a} for g, t, a in self._engine.messages()]

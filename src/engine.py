@@ -185,6 +185,7 @@ class Engine:
                 done INT DEFAULT 0, score REAL, PRIMARY KEY(quiz_id, user_id));
             CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, chat_id INT, text TEXT, sent_at TEXT);
             CREATE TABLE IF NOT EXISTS last_quiz(id INTEGER);
+            CREATE TABLE IF NOT EXISTS member(chat_id INT, user_id INT, name TEXT, username TEXT, status TEXT, PRIMARY KEY(chat_id, user_id));
             CREATE TABLE IF NOT EXISTS seen(update_id INTEGER PRIMARY KEY, at REAL);""")
         with self._tx():        # all or nothing: an interrupted upgrade starts again next time
             new_bank = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='question'").fetchone()
@@ -284,9 +285,38 @@ class Engine:
     def move_group(self, old, new):
         """Telegram changes a group's id when it is upgraded to a supergroup."""
         with self._tx():
-            for table in ("grp", "post", "attempt"):
+            for table in ("grp", "post", "attempt", "member"):
                 self.db.execute(f"UPDATE OR IGNORE {table} SET chat_id=? WHERE chat_id=?", (new, old))
             self.db.execute("DELETE FROM grp WHERE chat_id=?", (old,))
+
+    def drop_group(self, chat_id):
+        """Disconnect a group: its open tests are finished, results stay."""
+        for (qid,) in self.db_all("SELECT quiz_id FROM post WHERE chat_id=? AND is_open=1", (chat_id,)):
+            self.close(qid, chat_id)
+        with self._tx():
+            self.db.execute("UPDATE grp SET active=0 WHERE chat_id=?", (chat_id,))
+
+    def db_all(self, sql, args=()):
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
+
+    # people: Telegram has no "list the members" call for bots, so the bot remembers everyone it meets in a group
+    def note_member(self, chat_id, user_id, name, username="", status="member"):
+        with self._tx():
+            self.db.execute("INSERT INTO member VALUES(?,?,?,?,?) ON CONFLICT(chat_id, user_id) DO UPDATE SET name=excluded.name, "
+                            "username=excluded.username, status=CASE WHEN excluded.status='member' AND member.status='admin' THEN 'admin' ELSE excluded.status END", (chat_id, user_id, name, username or "", status))
+
+    def members(self, chat_id):
+        """Everyone known in the group: [{id, name, username, status, started, finished, average}], by name.
+        status: member, admin, left, or "test" for someone known only from a test."""
+        people = {u: {"id": u, "name": n, "username": un, "status": s, "started": 0, "finished": 0, "average": None}
+                  for u, n, un, s in self.db_all("SELECT user_id, name, username, status FROM member WHERE chat_id=?", (chat_id,))}
+        for u, n, started, finished, average in self.db_all(
+                "SELECT a.user_id, max(a.name), count(*), sum(a.done), avg(CASE WHEN a.done THEN a.score / q.per_student END) "
+                "FROM attempt a JOIN quiz q ON q.id=a.quiz_id WHERE a.chat_id=? GROUP BY a.user_id", (chat_id,)):
+            p = people.setdefault(u, {"id": u, "name": n, "username": "", "status": "test"})
+            p.update(started=started, finished=finished or 0, average=average)
+        return sorted(people.values(), key=lambda p: (p["status"] == "left", p["name"].lower()))
 
     def publish(self, qid, chat_id):
         """Open the quiz in a group. Until `confirm`, it is unknown whether Telegram posted the message."""

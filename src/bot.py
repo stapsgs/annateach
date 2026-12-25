@@ -97,6 +97,7 @@ class Bot:
         action, qid, *rest = cb["data"].split(":")
         qid, rest = int(qid), [int(x) for x in rest]
         name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))
+        self.meet(msg["chat"], user)
         # the variant is always looked up by who pressed, never by anything in the button
         if action == "s":
             try:
@@ -253,9 +254,30 @@ class Bot:
             self.engine.save_group(chat["id"], chat["title"])
             self.say(f"Group connected: {chat['title']}")
 
+    def meet(self, chat, user, status="member"):
+        """Remember a person seen in a connected group."""
+        if chat.get("type") in ("group", "supergroup") and chat["id"] in dict(self.engine.groups()) and not user.get("is_bot"):
+            name = " ".join(filter(None, [user.get("first_name"), user.get("last_name")])) or str(user["id"])
+            try:
+                self.engine.note_member(chat["id"], user["id"], name, user.get("username", ""), status)
+            except sqlite3.Error as e:        # the list of people is a convenience; a test must go on without it
+                print("member not saved:", repr(e))
+
+    def on_member(self, m):
+        """Someone joined or left a group (Telegram tells the bot only where it is an administrator)."""
+        status = m["new_chat_member"]["status"]
+        self.meet(m["chat"], m["new_chat_member"]["user"],
+                  "left" if status in ("left", "kicked") else "admin" if status in ("administrator", "creator") else "member")
+
     def on_message(self, msg):
         if "migrate_to_chat_id" in msg:
             return self.engine.move_group(msg["chat"]["id"], msg["migrate_to_chat_id"])
+        for user in msg.get("new_chat_members", []):
+            self.meet(msg["chat"], user)
+        if "left_chat_member" in msg:
+            self.meet(msg["chat"], msg["left_chat_member"], "left")
+        elif "from" in msg and not msg.get("new_chat_members"):
+            self.meet(msg["chat"], msg["from"])
         text = msg.get("text", "")
         if msg.get("from", {}).get("id") != self.teacher or not text.startswith("/"):
             return
@@ -309,6 +331,8 @@ class Bot:
             self.on_callback(update["callback_query"])
         elif "my_chat_member" in update:
             self.on_membership(update["my_chat_member"])
+        elif "chat_member" in update:
+            self.on_member(update["chat_member"])
         elif "message" in update:
             self.on_message(update["message"])
 
@@ -347,7 +371,7 @@ class Bot:
         offset = 0
         while self.running:
             try:
-                updates = self.api("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query", "my_chat_member"])
+                updates = self.api("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query", "my_chat_member", "chat_member"])
                 updates = [(u["update_id"], u) for u in updates]
             except Exception as e:      # whatever goes wrong here, keep polling
                 print("getUpdates:", repr(e))

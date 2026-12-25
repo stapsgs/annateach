@@ -13,20 +13,26 @@ class AppTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.sent, self.broken, self.members = [], set(), {}
+        self.sent, self.broken, self.members, self.calls, self.admin = [], set(), {}, [], True
 
         def connect(token):
             def call(method, **p):
                 if token == "bad":
                     raise ApiError("Unauthorized")
                 if method == "getMe":
-                    return {"username": "testbot"}
+                    return {"username": "testbot", "id": 99}
                 if method == "sendMessage":
                     if p["chat_id"] in self.broken:
                         raise ApiError("Forbidden: bot was kicked from the group chat")
                     self.sent.append((p["chat_id"], p["text"]))
                 if method == "getChatMemberCount":
                     return self.members.get(p["chat_id"], 3)
+                self.calls.append((method, p))
+                if method == "getChatAdministrators":
+                    return [{"user": {"id": 1, "first_name": "Anna"}, "status": "creator"},
+                            {"user": {"id": 99, "first_name": "Bot", "is_bot": True}, "status": "administrator", "can_restrict_members": self.admin}]
+                if method in ("banChatMember", "leaveChat") and not self.admin:
+                    raise ApiError("not enough rights")
                 return []
             return call
         with patch("app.Bot.run", lambda self: None):
@@ -143,6 +149,39 @@ class AppTest(unittest.TestCase):
             self.assertEqual((any(got), all(got)), (some, every), level)
         self.assertEqual(self.api.state()["send"]["level"], "all")
         self.assertRaises(ValueError, self.api.send_unique, "Present Simple", 1, ["-1"], True, "", "C2")      # this topic has no harder questions
+
+    def test_groups_page_lists_people_removes_a_student_and_disconnects_a_group(self):
+        bot, chat = self.api._bot, {"id": -1, "type": "supergroup", "title": "7A"}
+        qid = self.api.save_quiz(None, "Verbs", 2, self.q)
+        self.api.publish(qid, ["-1"])
+        self.engine.start(qid, 10, "Ann", -1)                                                   # known from a test only
+        bot.handle({"chat_member": {"chat": chat, "new_chat_member": {"status": "member", "user": {"id": 11, "first_name": "Bo", "username": "bo"}}}})
+        bot.handle({"message": {"chat": chat, "from": {"id": 12, "first_name": "Cy"}, "text": "hi"}})
+        bot.handle({"message": {"chat": chat, "from": {"id": 12, "first_name": "Cy"}, "left_chat_member": {"id": 12, "first_name": "Cy"}}})
+        bot.handle({"message": {"chat": {"id": -9, "type": "group", "title": "other"}, "from": {"id": 13, "first_name": "Di"}, "text": "x"}})   # not our group
+        g = self.api.group("-1")
+        self.assertEqual((g["count"], g["can_remove"], g["error"]), (3, True, None))
+        self.assertEqual([(m["name"], m["status"], m["teacher"], m["started"]) for m in g["members"]],
+                         [("Ann", "test", False, 1), ("Anna", "admin", True, 0), ("Bo", "member", False, 0), ("Cy", "left", False, 0)])
+        bot.handle({"message": {"chat": chat, "from": {"id": 1, "first_name": "Anna"}, "text": "hello"}})
+        self.assertEqual(self.engine.members(-1)[1]["status"], "admin")                         # speaking does not make an admin a member
+        self.assertRaises(ValueError, self.api.remove_student, "-1", "1")                       # never the teacher or an admin
+        self.assertRaises(ValueError, self.api.remove_student, "-1", "777")
+        self.api.remove_student("-1", "11")
+        self.assertEqual([c[0] for c in self.calls[-2:]], ["banChatMember", "unbanChatMember"])
+        self.assertEqual(self.calls[-1][1], {"chat_id": -1, "user_id": 11, "only_if_banned": True})
+        self.assertEqual([(m["name"], m["status"]) for m in self.engine.members(-1)][-2:], [("Bo", "left"), ("Cy", "left")])
+        self.admin = False
+        self.assertRaises(ValueError, self.api.remove_student, "-1", "10")
+        self.assertFalse(self.api.group("-1")["can_remove"])
+        self.assertEqual(self.api.drop_group("-1")["left"], False)                              # disconnected even if the bot could not leave
+        self.assertEqual(([t for _, t in self.engine.groups()], self.engine.is_open(qid, -1)), (["7B", "7C"], False))
+        self.assertEqual(len(self.api.results(None, None)[0]["students"]), 1)                   # results stay
+        self.assertRaises(ValueError, self.api.group, "-1")
+        self.assertRaises(ValueError, self.api.drop_group, "-1")
+        self.engine.move_group(-2, -20)
+        self.engine.note_member(-20, 5, "Ed")
+        self.assertEqual([m["name"] for m in self.engine.members(-20)], ["Ed"])
 
     def test_topic_search(self):
         def first(text):
