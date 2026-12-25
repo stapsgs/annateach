@@ -11,6 +11,8 @@ topics = [line.split(" | ") for line in (folder / "topics.txt").read_text("utf-8
 seen, bad = {}, 0
 if [t[0] for t in topics] != [f"{n:02}" for n in range(1, 51)]:
     sys.exit("topics.txt must list the topics 01 to 50")
+if [line.split(" | ")[0] for line in (folder / "keywords.txt").read_text("utf-8").splitlines()] != [t[0] for t in topics]:
+    sys.exit("keywords.txt must have one line for every topic")
 for number, level, title in topics:
     path, chosen, problems = folder / f"{number}.txt", not sys.argv[1:] or number in sys.argv[1:], []
     if not path.exists():

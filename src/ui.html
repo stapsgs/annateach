@@ -23,8 +23,11 @@ summary{cursor:pointer}details ul{margin:6px 0;padding-left:20px}.bad{color:var(
 .help{max-width:76ch}.help h3{margin-top:26px}.help li{margin-bottom:5px}.help dt{font-weight:600}.help dd{margin:0 0 10px}code{font:.92em ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;user-select:all}a{color:var(--btn)}
 dialog{border:0;border-radius:14px;padding:24px;width:min(520px,92vw);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}
 #note{position:fixed;right:20px;bottom:20px;max-width:440px;background:var(--ink);color:var(--bg);border-radius:10px;padding:13px 17px;white-space:pre-line}#note:empty{display:none}
+.big{font-size:20px;padding:14px 16px}#hits{margin:10px 0 18px;max-height:46vh;overflow:auto}#hits:empty{display:none}
+.hit{display:flex;gap:12px;align-items:baseline;width:100%;text-align:left;background:none;color:var(--ink);font-weight:500;border-radius:8px}.hit small{margin-left:auto;color:var(--mut);white-space:nowrap}.hit[aria-selected=true]{background:var(--soft);box-shadow:inset 4px 0 var(--btn)}
+.send{display:flex;gap:14px;flex-wrap:wrap}.send label{flex:1 1 170px}
 </style></head><body>
-<nav><h1>AnnaTeach</h1><button data-v="ques">Вопросы</button><button data-v="lib">Тесты</button><button data-v="ai">Модели ИИ</button><button data-v="res">Результаты</button><button data-v="msg">Сообщения</button><button data-v="grp">Группы</button><button data-v="set">Настройки</button><button data-v="help">Помощь</button><div id="upbox"></div><div id="status" role="status"></div></nav>
+<nav><h1>AnnaTeach</h1><button data-v="send">Отправить</button><button data-v="ques">Вопросы</button><button data-v="lib">Тесты</button><button data-v="ai">Модели ИИ</button><button data-v="res">Результаты</button><button data-v="msg">Сообщения</button><button data-v="grp">Группы</button><button data-v="set">Настройки</button><button data-v="help">Помощь</button><div id="upbox"></div><div id="status" role="status"></div></nav>
 <main id="main"></main><dialog id="dlg"></dialog><div id="note" role="alert"></div>
 <script>
 {
@@ -42,15 +45,46 @@ async function refresh(){st=await api().state();$('#status').textContent=(words[
 // one group per send for now; the Python side already takes a list, so several groups only need checkboxes here
 let std=null,from='',kind='';     // question library: standard tasks (loaded once) and the chosen filters
 let last='',lastPrompt='',seen='';
+let pre=null,sent=null;        // a topic brought from the library page; the last send, which can be undone
 const groupPick=()=>st.groups.length?`<label><span>Группа</span><select name="g">${st.groups.length>1?'<option value="">Выберите группу</option>':''}${st.groups.map(g=>`<option value="${esc(g.id)}" ${g.id===last?'selected':''}>${esc(g.title)}</option>`).join('')}</select></label>`:'<p>Групп пока нет. Добавьте бота в группу с аккаунта учителя.</p>';
 const picked=r=>{const v=$('[name=g]',r)?.value;if(v)last=v;return v?[v]:[]};
 function ask(html,ok,f){dlg.innerHTML=html+`<div class="row"><button id="ok">${ok}</button><button class="q" id="no">Отмена</button></div>`;$('#no',dlg).onclick=()=>dlg.close();$('#ok',dlg).onclick=e=>run(e.target,async()=>{if(await f()!==false)dlg.close()});dlg.showModal()}
 
 const views={
+async send(){
+  const c=st.send||{},p=pre;pre=null;let hits=[],at=0,turn=0,job=null;     // job: the search still running, so a fast Enter waits for it
+  main.innerHTML=`<h2>Отправить тест</h2><div id="done"></div><input id="kw" class="big" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="hits" aria-label="Тема" placeholder="Тема, например: present perfect 5"><p class="mut" id="hint" role="status" style="margin-top:8px"></p><div id="hits" role="listbox" aria-label="Найденные темы"></div>
+  <div class="send"><label><span>Вопросов каждому</span><input id="c" type="number" min="1" max="99" value="${c.count||5}"></label><label><span>Вид вопросов</span><select id="k"><option value="">Все</option><option value="single">Один ответ</option><option value="multi">Несколько ответов</option></select></label>${groupPick()}</div>
+  <button id="go" class="big" disabled></button><p class="mut" id="free" style="margin-top:10px"></p>`;
+  const kw=$('#kw'),go=$('#go'),g=$('[name=g]'),num=()=>Number($('#c').value)||0;$('#k').value=p?p.kind:c.kind||'';if(g&&!g.value&&st.groups.some(x=>x.id===c.chat))g.value=c.chat;
+  const draw=()=>{const h=hits[at],k=num(),bad=!st.groups.length?'Сначала добавьте бота в группу: раздел «Группы».':!h?'Выберите тему.':!g.value?'Выберите группу.':k<1||k>h.size?`По этой теме вопросов: ${h.size}. Измените число.`:'';
+    $('#hits').innerHTML=hits.map((x,i)=>`<button class="hit" role="option" tabindex="-1" data-n="${i}" aria-selected="${i===at}">${esc(x.topic)}<small>${x.standard?esc(x.level):'Моя'}, вопросов: ${x.size}</small></button>`).join('');
+    go.disabled=!!bad;go.textContent=bad||`Отправить в ${g.selectedOptions[0].textContent}: ${h.topic}, вопросов: ${k}`;
+    $('#free').textContent=bad?'':h.free?`Учеников с полностью разными вопросами: до ${h.free}. Если их больше, часть вопросов повторится, но наборы останутся разными.`:''};
+  const find=async keep=>{const mine=++turn,t=kw.value,r=await api().find_topics(t,num(),$('#k').value);if(mine!==turn||view!=='send')return;
+    if(r.count&&r.count!==num()&&!keep){$('#c').value=r.count;return find()}
+    const was=hits[at];hits=r.hits;at=keep&&was?Math.max(0,hits.findIndex(x=>x.topic===was.topic&&x.standard===was.standard)):t.trim()?Math.max(0,hits.findIndex(x=>x.size>=num())):-1;
+    $('#hint').textContent=!t.trim()?(hits.length?'Недавние темы. Или наберите слово по-английски или по-русски.':'Наберите слово по-английски или по-русски: passive, артикли, since.'):hits.length?'':'Ничего не найдено. Попробуйте другое слово.';draw()};
+  const move=d=>{if(!hits.length)return;at=(Math.max(at,d<0?0:-1)+d+hits.length)%hits.length;draw();$('[aria-selected=true]').scrollIntoView({block:'nearest'})};
+  const past=()=>{$('#done').innerHTML=sent?`<div class="qq"><p role="status"><b>${esc(sent.text)}</b></p>${sent.undo?'<button class="q" id="un">Отменить отправку</button>':''}</div>`:'';
+    if($('#un'))$('#un').onclick=e=>run(e.target,async()=>{const u=sent.undo;try{await api().undo_send(...u);sent={text:'Отправка отменена, сообщение из группы убрано.'}}catch(x){sent={text:x.message||String(x)}}if(view==='send')past()})};
+  past();kw.oninput=()=>job=run(null,()=>find());$('#c').oninput=$('#k').onchange=()=>job=run(null,()=>find(true));if(g)g.onchange=()=>{picked(main);draw()};
+  const enter=async e=>{if(e.key!=='Enter'||e.repeat||e.isComposing)return;e.preventDefault();await job;if(view!=='send')return;if(at<0)move(1);if(!go.disabled)go.focus();else if(g&&!g.value)g.focus()};
+  $('#c').onkeydown=enter;kw.onkeydown=e=>{enter(e);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();move(e.key==='ArrowDown'?1:-1)}};
+  $('#hits').onclick=e=>{const b=e.target.closest('[data-n]');if(b){at=+b.dataset.n;draw();if(!go.disabled)go.focus()}};
+  go.onkeydown=e=>{if(e.repeat)e.preventDefault()};
+  go.onclick=()=>run(null,async()=>{await job;if(go.disabled)return;const h=hits[at],k=num(),t=g.selectedOptions[0].textContent;go.disabled=true;go.textContent='Отправляю…';
+    try{const [r]=await api().send_unique(h.topic,k,picked(main),h.standard,$('#k').value);sent=r.error?{text:`${r.group}: ${r.error}`}:{text:`Отправлено в ${t}: ${h.topic}, вопросов каждому: ${k}.`,undo:r.undo};
+      if(!r.error||r.unsure){kw.value='';hits=[];at=-1}}
+    catch(x){sent={text:x.message||String(x)}}
+    if(view!=='send')return note(sent.text);past();main.scrollTop=0;kw.value?draw():await find();kw.focus()});
+  if(p){kw.value=p.topic;await find();at=Math.max(0,hits.findIndex(x=>x.topic===p.topic&&x.standard===p.standard));draw()}else await find();
+  if(view==='send'&&!dlg.open)kw.focus();
+},
 async ques(){
   std??=await api().standard();const own=await api().questions();if(!from)from=own.length?'own':'std';
   if(view!=='ques')return;const seg=(name,label,list)=>`<div class="seg" role="group" aria-label="${label}">${list.map(([v,t])=>`<button data-${name}="${v}">${t}</button>`).join('')}</div>`;
-  main.innerHTML=`<h2>Библиотека вопросов</h2><div class="row"><button id="uni">Отправить уникальный тест</button><button class="q" id="ai">Составить с ИИ</button><button class="q" id="add">Добавить вручную</button><button class="q" id="mk">Тест из отмеченных</button></div><div class="row">${seg('from','Библиотека',[['std','Стандартная'],['own','Моя']])}${seg('kind','Сколько верных ответов',[['single','Один ответ'],['multi','Несколько ответов'],['','Все']])}</div><div class="row"><select id="ft" aria-label="Тема"></select><input id="find" placeholder="Найти вопрос" aria-label="Поиск"></div><p id="cnt" class="mut" role="status"></p><div id="list"></div>`;
+  main.innerHTML=`<h2>Библиотека вопросов</h2><div class="row"><button id="uni">Отправить тест по теме</button><button class="q" id="ai">Составить с ИИ</button><button class="q" id="add">Добавить вручную</button><button class="q" id="mk">Тест из отмеченных</button></div><div class="row">${seg('from','Библиотека',[['std','Стандартная'],['own','Моя']])}${seg('kind','Сколько верных ответов',[['single','Один ответ'],['multi','Несколько ответов'],['','Все']])}</div><div class="row"><select id="ft" aria-label="Тема"></select><input id="find" placeholder="Найти вопрос" aria-label="Поиск"></div><p id="cnt" class="mut" role="status"></p><div id="list"></div>`;
   const q=()=>from==='std'?std:own,topics=[...new Set(own.map(x=>x.topic))],on=new Set();let show=60;
   const opts=(k=kind)=>{const g=new Map();for(const x of q())if(!k||x.kind===k){const l=x.level||'';if(!g.has(l))g.set(l,new Map());const m=g.get(l);m.set(x.topic,(m.get(x.topic)||0)+1)}
     return [...g].map(([l,m])=>{const o=[...m].map(([t,c])=>`<option value="${esc(t)}">${esc(t)} (${c})</option>`).join('');return l?`<optgroup label="Уровень ${l}">${o}</optgroup>`:o}).join('')};
@@ -70,7 +104,7 @@ async ques(){
     try{const r=await api().generate(lastPrompt,Number($('#c').value)||0,!!$('#k').value,mc.slice(0,2));edit({bank:true,id:null,topic,per_student:0,pool:r.pool,info:`Модель ${r.model}, ${r.seconds} с. Вопросов: ${r.pool.length}, из них отмечено при самопроверке: ${r.pool.filter(x=>x.flag).length}.`})}
     finally{clearInterval(t);no.textContent='Отмена';no.onclick=old}})};
   $('#mk').onclick=()=>{const p=all().filter(x=>on.has(String(x.id)));if(!p.length)return note('Отметьте вопросы.');edit({id:null,topic:p[0].topic,per_student:Math.min(3,p.length),pool:p})};
-  $('#uni').onclick=()=>{if(!q().length)return note('Сначала добавьте вопросы.');const isStd=from==='std',k0=kind;ask(`<h3>Уникальный тест каждому ученику</h3><p>${isStd?'Стандартная библиотека':'Моя библиотека'}. Каждый нажмёт Start и получит набор, которого нет ни у кого другого. Отдельные вопросы могут повторяться у разных учеников.</p><label><span>Тема</span><select id="t">${opts()}</select></label><label><span>Вид вопросов</span><select id="k"><option value="">Все: с одним и с несколькими ответами</option><option value="single">Один ответ</option><option value="multi">Несколько ответов</option></select></label><label><span>Вопросов каждому ученику</span><input id="c" type="number" min="1" value="3"></label>${groupPick()}`,'Отправить',async()=>{const g=picked(dlg);if(!$('#t').value){note('Выберите тему.');return false}if(!g.length){note('Выберите группу.');return false}const r=await api().send_unique($('#t').value,Number($('#c').value)||0,g,isStd,$('#k').value);note(summary(r,'отправлено'));if(r.every(x=>x.error&&!x.unsure))return false});$('#k').value=k0;const t=$('#ft').value;if(t)$('#t').value=t;$('#k').onchange=()=>{const v=$('#t').value;$('#t').innerHTML=opts($('#k').value);if([...$('#t').options].some(o=>o.value===v))$('#t').value=v;else{$('#t').insertAdjacentHTML('afterbegin','<option value="">Выберите тему</option>');$('#t').value=''}}};
+  $('#uni').onclick=()=>{const t=$('#ft').value;pre=t?{topic:t,standard:from==='std',kind}:null;$('[data-v=send]').click()};
   $('#list').onclick=e=>{if(e.target.id==='more'){show+=60;return draw()}const s=e.target.dataset;if(s.s){e.target.checked?on.add(s.s):on.delete(s.s);$('#cnt').textContent=$('#cnt').textContent.replace(/ Отмечено.*/,'')+(on.size?` Отмечено: ${on.size}.`:'')}if(s.e){const x=all().find(y=>y.id==s.e);if(x.level)from='own';edit({bank:true,id:x.level?null:x.id,topic:x.topic,per_student:0,pool:[x]})};if(s.d)ask('<h3>Удалить вопрос из библиотеки?</h3><p>В готовых тестах и результатах он останется.</p>','Удалить',async()=>{await api().delete_question(s.d);views.ques()})};
 },
 async lib(){
@@ -177,7 +211,7 @@ async function progress(){const g=await api().updating(),b=$('#upbox');
 const mark=v=>$$('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
 async function show(v){view=v;mark(v);await run(null,async()=>{await refresh();await views[v]()})}
 $('nav').onclick=e=>{const v=e.target.dataset.v;if(!v)return;if(ed)return ask('<h3>Выйти без сохранения?</h3><p>Изменения в тесте пропадут.</p>','Выйти',()=>{ed=null;show(v)});show(v)};
-let begun=false;const begin=async()=>{if(begun)return;begun=true;await refresh();show(st.status==='not set'?'set':'ques');setInterval(()=>refresh().catch(()=>{}),4000);const quiet=()=>{if(!$('#upbox').innerHTML)check().catch(()=>{})};quiet();setInterval(quiet,6*36e5)};
+let begun=false;const begin=async()=>{if(begun)return;begun=true;await refresh();show(st.status==='not set'?'set':'send');setInterval(()=>refresh().catch(()=>{}),4000);const quiet=()=>{if(!$('#upbox').innerHTML)check().catch(()=>{})};quiet();setInterval(quiet,6*36e5)};
 window.pywebview?.api?.state?begin():window.addEventListener('pywebviewready',begin);
 }
 </script></body></html>

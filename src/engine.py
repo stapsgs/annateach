@@ -1,4 +1,5 @@
 """Quiz engine: AI generation, validation, per-student variants, scoring. Standard library only."""
+from collections import Counter
 import contextlib, itertools, json, math, os, random, sqlite3, threading, time
 
 from models import DEFAULT, make_ask
@@ -93,10 +94,11 @@ def read_task(line):
 def read_library(folder):
     """The standard library: [{id, level, topic, question, ...}] from topics.txt and NN.txt."""
     out = []
+    keywords = dict(line.split(" | ") for line in (folder / "keywords.txt").read_text("utf-8").splitlines())
     for line in (folder / "topics.txt").read_text("utf-8").splitlines():
         number, level, topic = line.split(" | ")
         tasks = (folder / f"{number}.txt").read_text("utf-8").splitlines()
-        out += [{**read_task(t), "id": f"s{number}-{n}", "level": level, "topic": topic} for n, t in enumerate(tasks, 1)]
+        out += [{**read_task(t), "id": f"s{number}-{n}", "level": level, "topic": topic, "keywords": keywords[number]} for n, t in enumerate(tasks, 1)]
     return out
 
 
@@ -313,6 +315,19 @@ class Engine:
             self.db.execute("DELETE FROM post WHERE quiz_id=? AND chat_id=?", (qid, chat_id))
             self.db.execute("UPDATE quiz SET status='draft' WHERE id=? AND NOT EXISTS(SELECT 1 FROM post WHERE quiz_id=?)", (qid, qid))
 
+    def take_back(self, qid, chat_id):
+        """The teacher undoes a send. False if a student has already started: then nothing changes."""
+        with self._tx():
+            if self.db.execute("SELECT 1 FROM attempt WHERE quiz_id=? AND chat_id=?", (qid, chat_id)).fetchone():
+                return False
+            self.withdraw(qid, chat_id)
+            return True
+
+    def students_without_repeats(self, pool, per_student):
+        """How many students can get questions that nobody else gets."""
+        groups, n_multi = self._mix({"pool": pool, "per_student": per_student})
+        return min(len(groups[k]) // n for k, n in (("multi", n_multi), ("single", per_student - n_multi)) if n)
+
     def posts(self, qid):
         """[(chat_id, group title, is_open)] for every group this quiz was sent to."""
         with self.lock:
@@ -442,7 +457,9 @@ class Engine:
             groups, n_multi = self._mix(q)
             taken = [frozenset(it["question"] for it in json.loads(raw)) for (raw,) in
                      self.db.execute("SELECT items FROM attempt WHERE quiz_id=?", (qid,))]
-            chosen = self._fresh_set(groups, q["per_student"] - n_multi, n_multi, taken, rnd)
+            before = {norm(it["question"]) for (raw,) in self.db.execute("SELECT items FROM attempt WHERE user_id=?", (uid,))
+                      for it in json.loads(raw)}
+            chosen = self._fresh_set(groups, q["per_student"] - n_multi, n_multi, taken, rnd, before)
             items = []
             for x in chosen:
                 options = x["correct"] + x["wrong"]
@@ -455,15 +472,21 @@ class Engine:
             return self.attempt(qid, uid)
 
     @staticmethod
-    def _fresh_set(groups, n_single, n_multi, taken, rnd):
-        """A set no other student has, sharing as few questions as possible with the sets already taken."""
-        used = set(taken)
+    def _fresh_set(groups, n_single, n_multi, taken, rnd, before=()):
+        """A set no other student has. While the pool lasts, no question goes to two students, and nobody gets
+        a question from their own earlier tests (`before`); after that, the least used questions come first."""
+        used, times = set(taken), Counter(x for t in taken for x in t)
+
+        def worn(x):
+            return times[x["question"]] + (norm(x["question"]) in before)
 
         def cost(chosen):
             s = frozenset(x["question"] for x in chosen)
-            shared = [len(s & t) for t in taken]
-            return s in used, max(shared, default=0), sum(shared)
-        tries = [rnd.sample(groups["single"], n_single) + rnd.sample(groups["multi"], n_multi) for _ in range(200 if taken else 1)]
+            return s in used, sum(map(worn, chosen)), max((len(s & t) for t in taken), default=0)
+
+        def least_worn(group, n):
+            return sorted(rnd.sample(group, len(group)), key=worn)[:n]          # shuffled first, so equals come in any order
+        tries = [least_worn(groups["single"], n_single) + least_worn(groups["multi"], n_multi) for _ in range(60 if taken else 1)]
         best = min(tries, key=cost)
         if cost(best)[0]:       # few free sets are left: look through all of them
             every = (list(a + b) for a in itertools.combinations(groups["single"], n_single)

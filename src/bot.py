@@ -181,13 +181,13 @@ class Bot:
             raise NotEnoughQuestions(sets, people)
 
     def post_test(self, qid, chat_id):
-        """Post the Start message; raises if Telegram did not accept it."""
+        """Post the Start message and return its number; raises if Telegram did not accept it."""
         q = self.engine.quiz(qid)
         self.check_unique(qid, chat_id)
         again = self.engine.can_repeat(qid, chat_id)
         self.engine.publish(qid, chat_id)       # open first, so the earliest tap is accepted
         try:
-            self.api("sendMessage", chat_id=chat_id,
+            sent = self.api("sendMessage", chat_id=chat_id,
                      text=f"📝 {q['topic']}\n{q['per_student']} questions, each student gets their own set. "
                           "Only you will see your questions. Press Start again at any time to continue.",
                      reply_markup={"inline_keyboard": [[button("Start", f"s:{qid}")]]})
@@ -202,6 +202,7 @@ class Bot:
             self.engine.confirm(qid, chat_id)
         except sqlite3.OperationalError as e:   # it is sent; only the note about it was not saved
             print("not confirmed:", e)
+        return sent.get("message_id") if isinstance(sent, dict) else None
 
     def send_test(self, qid, chat_id):
         try:

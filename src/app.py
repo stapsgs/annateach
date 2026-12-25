@@ -9,6 +9,7 @@ if FROZEN and sys.platform == "darwin":     # a packaged app cannot rely on this
 
 from bot import ApiError, Bot, NotEnoughQuestions, SendUnknown, percent, num, telegram
 import engine, models, updater
+from search import find, split_count, words
 from version import VERSION
 from engine import Engine, generate, norm, parse_own, problem_with, read_library, self_check
 
@@ -100,6 +101,8 @@ class Api:
         self._engine, self._bot, self._name = Engine(str(self._dir / "quiz.db")), None, ""
         self._standard = read_library(HERE / "library")
         self._engine.standard = {norm(q["question"]): (set(q["correct"]), set(q["wrong"])) for q in self._standard}
+        self._topics = self._by_topic(self._standard, True)
+        self._sent = {}                 # (quiz, group) -> message, for undoing a send
         self._file = self._dir / "settings.json"
         self._cfg, self._code = {}, f"{random.SystemRandom().randrange(10**6):06}"
         if self._file.exists():
@@ -137,7 +140,7 @@ class Api:
     def state(self):
         return {"status": self._bot.status if self._bot else "not set", "name": self._cfg.get("name", ""),
                 "teacher": self._cfg.get("teacher", ""), "language": self._cfg.get("language", "English"),
-                "folder": str(self._dir), "code": self._code, "groups": [{"id": str(c), "title": t} for c, t in self._engine.groups()]}
+                "folder": str(self._dir), "code": self._code, "send": self._cfg.get("send", {}), "groups": [{"id": str(c), "title": t} for c, t in self._engine.groups()]}
 
     # ----- help and updates -----
     def help(self):
@@ -281,15 +284,67 @@ class Api:
     def send_unique(self, topic, count, chats, standard=False, kind=""):
         """One action: take every question on the topic (of one kind, or both) and send; each student gets their own set."""
         self._need_bot()
-        pool = [{k: v for k, v in q.items() if k not in ("id", "topic", "level")}
+        pool = [{k: v for k, v in q.items() if k not in ("id", "topic", "level", "keywords")}
                 for q in (self._standard if standard else self._engine.bank()) if q["topic"] == topic and kind in ("", q["kind"])]
         if not 1 <= int(count) <= len(pool):
             raise ValueError(f"По этой теме вопросов: {len(pool)}. Выберите число от 1 до {len(pool)}.")
         qid = self._engine.create(topic, pool, int(count))
         try:
-            return self.publish(qid, chats)
+            res = self.publish(qid, chats)
         finally:
             self._engine.delete_draft(qid)      # only if it reached no group
+        if any(not r["error"] or r["unsure"] for r in res):
+            old = self._cfg.get("send", {}).get("recent", [])
+            this = {"topic": topic, "standard": bool(standard)}
+            self._cfg["send"] = {"count": int(count), "kind": kind, "chat": str(chats[-1]), "recent": [this, *(r for r in old if r != this)][:6]}
+            try:
+                self._save_cfg()
+            except OSError as e:                # the test is sent; only these conveniences were not saved
+                print("not remembered:", e)
+        return res
+
+    @staticmethod
+    def _by_topic(questions, standard):
+        out = {}
+        for q in questions:
+            t = out.setdefault(q["topic"], {"topic": q["topic"], "standard": standard, "level": q.get("level", ""),
+                                            "keywords": q.get("keywords", ""), "pool": [], "body": set()})
+            t["pool"].append(q)
+            t["body"].update(words(" ".join([q["question"], *q["correct"], *q["wrong"]])))
+        return list(out.values())
+
+    def find_topics(self, text, count=5, kind=""):
+        """Topics of both libraries for the typed words; the recent ones if nothing is typed. A number at the end sets the count."""
+        everything = self._by_topic(self._engine.bank(), False) + self._topics
+        text, typed = split_count(text)
+        count = typed or int(count or 0)
+        if text:
+            found = find(everything, text)
+        else:
+            by = {(t["topic"], t["standard"]): t for t in everything}
+            found = [by[k] for r in self._cfg.get("send", {}).get("recent", []) if (k := (r["topic"], r["standard"])) in by]
+        hits = []
+        for t in found[:20]:
+            pool = [q for q in t["pool"] if kind in ("", q["kind"])]
+            hits.append({**{k: t[k] for k in ("topic", "standard", "level")}, "size": len(pool),
+                         "free": self._engine.students_without_repeats(pool, count) if 1 <= count <= len(pool) else 0})
+        return {"hits": hits, "count": typed}
+
+    def undo_send(self, qid, chat):
+        """Take a test back while nobody has started it: the message disappears from the group."""
+        key = int(qid), int(chat)
+        with self._publishing:
+            if key not in self._sent:
+                raise ValueError("Эту отправку уже нельзя отменить.")
+            if not self._engine.take_back(*key):
+                raise ValueError("Кто-то из учеников уже начал. Тест можно завершить в разделе «Результаты».")
+            message = self._sent.pop(key)
+            self._engine.delete_draft(key[0])
+        try:
+            self._need_bot().api("deleteMessage", chat_id=key[1], message_id=message)
+        except (ApiError, OSError, ValueError) as e:
+            print("not deleted:", e)
+            raise ValueError("Тест отменён, начать его нельзя. Но сообщение убрать не удалось: удалите его в группе сами.") from None
 
     def parse(self, text):
         first, _, rest = text.strip().partition("\n")
@@ -468,8 +523,7 @@ class Api:
             try:
                 if c not in titles:
                     raise ValueError("Группа не подключена.")
-                action(c)
-                out.append({"group": titles[c], "error": None})
+                out.append({"group": titles[c], "error": None, "unsure": False, **(action(c) or {})})
             except (ApiError, OSError, ValueError) as e:
                 out.append({"group": titles.get(c, str(c)), "error": readable(e), "unsure": isinstance(e, SendUnknown)})
         return out
@@ -482,7 +536,9 @@ class Api:
         def send(c):
             if self._engine.is_open(qid, c) and not self._engine.can_repeat(qid, c):
                 raise ValueError("Этот тест там уже открыт.")
-            bot.post_test(qid, c)
+            if message := bot.post_test(qid, c):
+                self._sent[qid, c] = message
+            return {"undo": [qid, str(c)] if message else None}
         with self._publishing:                  # a double click must not post twice
             return self._each_group(chats, send)
 
@@ -688,7 +744,7 @@ def window_test(folder):
 
     def look():
         try:
-            for page, title in (("ques", "Библиотека вопросов"), ("lib", "Тесты"), ("res", "Результаты"), ("grp", "Группы"), ("help", "Помощь")):
+            for page, title in (("send", "Отправить тест"), ("ques", "Библиотека вопросов"), ("lib", "Тесты"), ("res", "Результаты"), ("grp", "Группы"), ("help", "Помощь")):
                 for _ in range(80):     # the title appears only after the page got its data; click again if startup got in between
                     seen = window.evaluate_js("(document.querySelector('#main h2')||{}).textContent||''")
                     if seen == title:

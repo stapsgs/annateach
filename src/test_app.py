@@ -132,6 +132,55 @@ class AppTest(unittest.TestCase):
         self.api.save_quiz(None, topic, 2, tasks[:4])
         self.assertEqual(len(self.api.questions()), own)
 
+    def test_topic_search(self):
+        def first(text):
+            return next((h["topic"] for h in self.api.find_topics(text)["hits"]), None)
+        for text, topic in (("present perfect", "Present Perfect"), ("prezent perfct", "Present Perfect"), ("зкуыуте зукаусе", "Present Perfect"),
+                            ("артиклям", "Articles: a, an, the"), ("пассив", "Passive voice: present and past"), ("gfccbd", "Passive voice: present and past"),
+                            ("past simple", "Past Simple"), ("despite", "Linking words"), ("b1 passive", "Passive voice: present and past"), ("qqqq", None)):
+            self.assertEqual(first(text), topic, text)
+        self.assertEqual(self.api.find_topics("Present Perfect 7")["count"], 7)
+        self.assertEqual(self.api.find_topics("present perfect", 5, "multi")["hits"][0]["size"], 50)
+        for topic in {q["topic"] for q in self.api.standard()}:
+            self.assertEqual(first(topic), topic)
+        self.api.save_questions(None, "Мои глаголы", self.q)
+        self.assertEqual([(h["topic"], h["standard"]) for h in self.api.find_topics("мои глаголы")["hits"]], [("Мои глаголы", False)])
+
+    def test_send_is_remembered_and_can_be_undone(self):
+        call, deleted = self.api._bot.api, []
+
+        def api(method, **p):
+            if method == "deleteMessage":
+                deleted.append((p["chat_id"], p["message_id"]))
+            return {"message_id": 77} if call(method, **p) == [] and method == "sendMessage" else call(method, **p) if method != "sendMessage" else {}
+        self.api._bot.api = api
+        send = lambda: self.api.send_unique("Present Perfect", 5, ["-1"], True)[0]["undo"]
+        undo = send()
+        self.api.undo_send(*undo)
+        self.assertEqual((deleted, self.api.library()), ([(-1, 77)], []))
+        self.assertRaises(ValueError, self.api.undo_send, *undo)                    # only once
+        undo = send()
+        self.assertGreater(undo[0], 1)
+        self.engine.start(undo[0], 10, "Ann", -1)
+        self.assertRaises(ValueError, self.api.undo_send, *undo)                    # a student has started
+        self.assertTrue(self.engine.is_open(undo[0], -1))
+        self.assertEqual(self.api.state()["send"], {"count": 5, "kind": "", "chat": "-1", "recent": [{"topic": "Present Perfect", "standard": True}]})
+        self.assertEqual([h["topic"] for h in self.api.find_topics("")["hits"]], ["Present Perfect"])
+
+    def test_no_question_repeats_while_the_pool_lasts(self):
+        seen = {uid: [] for uid in range(20)}
+        for _ in range(2):                  # two tests on the same topic
+            self.members = {-1: 21}
+            self.api.send_unique("Present Perfect", 5, ["-1"], True, "")
+            qid = self.api.library()[0]["id"]
+            free = self.api.find_topics("Present Perfect", 5)["hits"][0]["free"]
+            sets = [[i["question"] for i in self.engine.start(qid, uid, "x", -1)["items"]] for uid in seen]
+            self.assertEqual(len({q for s in sets[:free] for q in s}), 5 * free)
+            self.assertEqual(len({frozenset(s) for s in sets}), 20)
+            for uid, s in enumerate(sets):
+                seen[uid] += s
+        self.assertGreaterEqual(sum(len(set(s)) == 10 for s in seen.values()), 18)
+
     def test_copy_of_a_standard_task(self):
         task = self.api.standard()[0]
         changed = {**task, "explanation": "mine"}

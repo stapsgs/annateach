@@ -1,0 +1,50 @@
+01 | глагол быть, to be, i am, isn't, aren't, связка
+02 | личные местоимения, объектные местоимения, pronouns, i me, he him, she her, they them
+03 | притяжательные местоимения, притяжательный падеж, possessive, his, her, our, their, whose, apostrophe, апостроф
+04 | множественное число существительных, plurals, children, feet, mice
+05 | артикли, артикль, неопределенный, определенный, article
+06 | оборот there is, указательные местоимения, demonstratives, есть находится
+07 | настоящее простое время, презент симпл, simple present, do does, he she it
+08 | настоящее длительное время, продолженное, презент континиус, present progressive, am is are ing
+09 | вопросы, вопросительные слова, специальные вопросы, wh-questions, who what where when why how
+10 | модальные глаголы, модальный, мочь, уметь, разрешение, просьба, способность, modal verbs, be able to
+11 | настоящее простое или длительное, сравнение времен, simple vs continuous, презент симпл континиус
+12 | прошедшее простое время, паст симпл, simple past, неправильные глаголы, irregular verbs, regular, did, yesterday, ago
+13 | прошедшее длительное время, продолженное, паст континиус, past progressive, was were ing
+14 | прошедшее простое или длительное, сравнение времен, паст симпл континиус, when while
+15 | исчисляемые и неисчисляемые существительные, nouns, количество, a piece of
+16 | неопределенные местоимения, somebody, someone, something, anybody, anything, nobody, nothing, everyone, everything, somewhere
+17 | количество, много, мало, quantifiers, quantity, a few, a little
+18 | степени сравнения прилагательных, сравнительная, превосходная, comparison, adjectives, than, better, best, as as
+19 | наречия, наречие, образ действия, частота, usually, always, often, never, sometimes, well, ly
+20 | предлоги времени, предлог, in on at, during, until, since, for, by
+21 | предлоги места и движения, направления, предлог, in on at, under, between, next to, into, through, across
+22 | будущее время, фьюче, future simple, shall, be going to, планы, предсказания, прогноз
+23 | устойчивые выражения, словосочетания, collocations, take a photo, get up, have breakfast
+24 | повелительное наклонение, императив, предложения, приглашения, let's, shall we, why don't we, how about
+25 | настоящее совершенное время, перфект, презент перфект, have done, ever, never, already, just, yet
+26 | настоящее совершенное или прошедшее простое, перфект, презент перфект паст симпл, сравнение времен, since, ago, yet
+27 | настоящее совершенное длительное время, перфект континиус, презент перфект континиус, have been doing, how long
+28 | прошедшее совершенное время, предпрошедшее, паст перфект, перфект, had done, before, by the time
+29 | привычки в прошлом, привыкнуть, past habits, раньше
+30 | модальные глаголы, модальный, обязанность, долженствование, совет, запрет, modal verbs, must, mustn't, have to, should, ought to, need, needn't
+31 | модальные глаголы, модальный, предположение, вероятность, возможность, modal verbs, may, might, could, must be, can't be
+32 | условные предложения, условное, кондишионал, conditional, if, unless, нулевой тип, первый тип
+33 | условные предложения, условное, кондишионал, conditional, if i were you, would, второй тип
+34 | пассивный залог, страдательный залог, пассив, passive, was made, is made, by
+35 | придаточные определительные, относительные, relative pronouns, who, which, that, whose, where
+36 | герундий, инфинитив, infinitive, ing or to, enjoy doing, want to do, verb patterns
+37 | косвенная речь, согласование времен, reported speech, indirect speech, said, told, say, tell
+38 | косвенная речь, косвенные вопросы, просьбы, indirect questions, asked if, whether, told to
+39 | разделительные вопросы, хвостики, краткие ответы, tag questions, isn't it, don't you, so do i, neither do i
+40 | артикли, артикль, географические названия, article, zero article, the uk
+41 | прилагательные, порядок прилагательных, bored boring, interested interesting, adjective order
+42 | слишком, достаточно, настолько, такой, so that, such a
+43 | союзы, связки, слова-связки, linkers, conjunctions, connectors, although, however, because, despite, in spite of, whereas
+44 | фразовые глаголы, фразовый, look after, give up, put off, turn on, get on
+45 | условные предложения, условное, кондишионал, conditional, смешанные, третий тип, would have done, if had
+46 | пассивный залог, страдательный залог, пассив, passive, causative, get something done, being done
+47 | сожаления, желания, if only, i wish, had better, it's high time, хотел бы
+48 | согласование подлежащего и сказуемого, подлежащее, сказуемое, agreement, everyone is, neither nor, either or
+49 | предлоги после глаголов, предложное управление, управление, предлог, dependent prepositions, depend on, good at, interested in
+50 | словообразование, суффиксы, приставки, suffixes, prefixes, prefix, suffix, noun adjective verb
