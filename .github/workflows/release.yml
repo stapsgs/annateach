@@ -82,11 +82,11 @@ jobs:
           export ANNATEACH_DATA="$RUNNER_TEMP/data"
           bash < install.sh
           bash < install.sh
-          test -d "$HOME/Library/Application Support/AnnaTeach/previous/AnnaTeach.app"
+          test -d "$HOME/Library/Application Support/AnnaTeach/previous.noindex/AnnaTeach.app"
           app=/Applications/AnnaTeach.app/Contents/MacOS/AnnaTeach
           "$app" --update --force || { cat "$ANNATEACH_DATA/app.log"; exit 1; }
-          for i in $(seq 60); do [ -d "$ANNATEACH_DATA/previous/AnnaTeach.app" ] && [ -x "$app" ] && break; sleep 1; done
-          test -d "$ANNATEACH_DATA/previous/AnnaTeach.app"
+          for i in $(seq 60); do [ -d "$ANNATEACH_DATA/previous.noindex/AnnaTeach.app" ] && [ -x "$app" ] && break; sleep 1; done
+          test -d "$ANNATEACH_DATA/previous.noindex/AnnaTeach.app"
           "$app" --self-test
       - name: Windows
         if: runner.os == 'Windows'

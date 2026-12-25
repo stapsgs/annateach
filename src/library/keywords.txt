@@ -48,3 +48,30 @@
 48 | согласование подлежащего и сказуемого, подлежащее, сказуемое, agreement, everyone is, neither nor, either or
 49 | предлоги после глаголов, предложное управление, управление, предлог, dependent prepositions, depend on, good at, interested in
 50 | словообразование, суффиксы, приставки, suffixes, prefixes, prefix, suffix, noun adjective verb
+51 | иметь, у меня есть, have got, has got, haven't got, обладание
+52 | нравиться, любить, ненавидеть, хотел бы, enjoy, герундий, i'd like
+53 | числа, числительные, даты, время, часы, который час, порядковые, ordinal, o'clock, half past, quarter
+54 | прилагательные, антонимы, противоположности, место прилагательного, adjective, big small
+55 | порядок слов, отрицание, отрицательные предложения, простое предложение, sentence structure, don't, doesn't
+56 | союзы, соединение предложений, conjunctions, потому что, поэтому, linking
+57 | глагол быть в прошедшем, прошедшее время to be, wasn't, weren't, past of be
+58 | лексика, словарь, слова, семья, дом, еда, одежда, vocabulary, words
+59 | вопрос к подлежащему, вопросы, who saw, who did you see, question forms
+60 | неправильные глаголы, три формы, вторая форма, третья форма, причастие, went, gone, irregular
+61 | возвратные местоимения, myself, yourself, himself, themselves, друг друга, one another
+62 | оба, ни один, любой из, все, никто из, both of, neither of, either of, none of
+63 | другой, другие, еще один, the other, the others, заместитель существительного
+64 | говорить, сказать, рассказать, глаголы речи, said, told, spoke, talked
+65 | придаточные времени, когда, до того как, после, пока, как только, while, once
+66 | два дополнения, прямое и косвенное дополнение, give me, give it to me, indirect object, to or for
+67 | безличные предложения, формальное подлежащее, it is, there is, it's raining, it takes
+68 | правописание, орфография, удвоение согласных, окончания, spelling, doubling, y to i
+69 | инфинитив цели, чтобы, зачем, purpose, to do, for doing, in order to
+70 | путаница, одолжить, занять, принести, взять, приходить, lend, borrow, bring, take, come, go, fetch
+71 | как, как будто, например, сравнение, as though, look like, work as, similar
+72 | лучше бы, предпочитать, предпочел бы, предпочтение, i'd better, i'd rather, prefer to, would prefer
+73 | способность, уметь, смочь, удалось, was able to, managed to, succeeded in, could
+74 | заставлять, позволять, разрешать, разрешено, causative, made me do, let me do, allowed to
+75 | вежливые вопросы, косвенные вопросы, could you tell me, do you know where, i wonder if, embedded questions
+76 | в течение, с тех пор, пока, назад, к, до, предлоги времени, time words, by the time
+77 | каждый, все, весь, целый, every one, each of, all of, the whole, all day

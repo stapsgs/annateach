@@ -48,3 +48,30 @@
 48 | B2 | Subject-verb agreement
 49 | B2 | Verbs, adjectives and nouns with prepositions
 50 | B2 | Word formation
+51 | A1 | Have got and have
+52 | A1 | Like, love, hate + -ing; would like
+53 | A1 | Numbers, dates and telling the time
+54 | A1 | Adjectives: position and opposites
+55 | A1 | Word order and negatives in simple sentences
+56 | A1 | And, but, or, because, so
+57 | A1 | Was and were
+58 | A1 | Everyday vocabulary: family, home, food, clothes
+59 | A2 | Subject and object questions
+60 | A2 | Irregular verbs: past forms and past participles
+61 | A2 | Reflexive pronouns and each other
+62 | A2 | Both, either, neither, all, none
+63 | A2 | One, ones, another, other, others
+64 | A2 | Say, tell, speak, talk
+65 | A2 | Time clauses: when, before, after, until, as soon as
+66 | A2 | Verbs with two objects: give, send, show
+67 | A2 | It and there as subjects
+68 | A2 | Spelling rules: -s, -ing, -ed, -er, -est
+69 | A2 | Infinitive of purpose: to and for
+70 | A2 | Confusing verbs: lend or borrow, bring or take, come or go
+71 | B1 | Like, as, such as, as if
+72 | B1 | Had better, would rather, prefer
+73 | B1 | Ability: can, could, be able to, manage to
+74 | B1 | Make, let, be allowed to
+75 | B1 | Polite indirect questions
+76 | B1 | For, since, during, while, ago, by, until
+77 | B1 | Each, every, all, whole

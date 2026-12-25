@@ -98,7 +98,7 @@ def installed_app():
     app = exe.parent if WINDOWS else exe.parents[2]
     if not getattr(sys, "frozen", False):
         raise UpdateError("Приложение запущено из исходного кода. Обновите его командой git pull.")
-    if "previous" in app.name.lower() or app.parent.name == "previous":
+    if "previous" in app.name.lower() or app.parent.name in ("previous", "previous.noindex"):
         raise UpdateError("Это сохранённая прежняя версия. Установите новую командой из раздела «Помощь», данные сохранятся.")
     if "AppTranslocation" in str(app) or not os.access(app.parent, os.W_OK) or not os.access(app, os.W_OK):
         raise UpdateError("Нет прав на замену приложения. Установите его командой из раздела «Помощь», данные сохранятся.")
@@ -152,9 +152,11 @@ if ($Start) { Start-Process -FilePath (Join-Path $Old 'AnnaTeach.exe') }
 
 
 def replace_after_exit(app, new, data, pid, start=True):
-    """A small helper outlives this process, swaps the apps and starts the new one. The old one is kept in `previous`."""
+    """A small helper outlives this process, swaps the apps and starts the new one. The old one is kept in `previous.noindex` (Windows: beside the app)."""
     # Windows cannot move folders between disks, so there the old version stays beside the new one
-    previous = app.with_name(app.name + ".previous") if WINDOWS else data / "previous" / app.name
+    previous = app.with_name(app.name + ".previous") if WINDOWS else data / "previous.noindex" / app.name
+    if not WINDOWS and (data / "previous").is_dir() and not previous.parent.exists():
+        (data / "previous").rename(previous.parent)      # .noindex keeps the old version out of Spotlight, so no second AnnaTeach is offered
     previous.parent.mkdir(parents=True, exist_ok=True)
     args = [str(pid), str(app), str(new), str(previous), "1" if start else "0"]
     quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": clean_env(), "cwd": str(data)}

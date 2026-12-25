@@ -1,4 +1,4 @@
-"""Check the standard library: python tools/check_library.py [topic numbers]. Every topic: 50 single and 50 multiple."""
+"""Check the standard library: python tools/check_library.py [topic numbers]. Topics 01-50: 50 single and 50 multiple; later topics: 100 and 100."""
 import re, sys
 from collections import Counter
 from pathlib import Path
@@ -9,8 +9,10 @@ from engine import norm, problem_with, read_task
 folder = Path(__file__).resolve().parent.parent / "src" / "library"
 topics = [line.split(" | ") for line in (folder / "topics.txt").read_text("utf-8").splitlines()]
 seen, bad = {}, 0
-if [t[0] for t in topics] != [f"{n:02}" for n in range(1, 51)]:
-    sys.exit("topics.txt must list the topics 01 to 50")
+if len(topics) < 77 or [t[0] for t in topics] != [f"{n:02}" for n in range(1, len(topics) + 1)]:
+    sys.exit("topics.txt must list at least 77 topics, numbered in order")
+if {t[1] for t in topics} - {"A1", "A2", "B1", "B2", "C1", "C2"} or len({t[2] for t in topics}) != len(topics):
+    sys.exit("topics.txt: unknown level or repeated title")
 if [line.split(" | ")[0] for line in (folder / "keywords.txt").read_text("utf-8").splitlines()] != [t[0] for t in topics]:
     sys.exit("keywords.txt must have one line for every topic")
 for number, level, title in topics:
@@ -47,9 +49,10 @@ for number, level, title in topics:
             why = why or "too long for a phone"
         if why:
             problems.append(f"line {n}: {why}: {q['question'][:70]}")
-    if (kinds["single"], kinds["multi"]) != (50, 50):
-        problems.append(f"has {kinds['single']} single and {kinds['multi']} multiple, needs 50 and 50")
-    problems += [f"{k} questions start with '{s}'" for s, k in shapes.items() if k > 12]
+    need = 50 if int(number) <= 50 else 100
+    if (kinds["single"], kinds["multi"]) != (need, need):
+        problems.append(f"has {kinds['single']} single and {kinds['multi']} multiple, needs {need} and {need}")
+    problems += [f"{k} questions start with '{s}'" for s, k in shapes.items() if k > 16]
     if chosen:
         bad += len(problems)
         print(number, title, "OK" if not problems else "\n   " + "\n   ".join(problems))

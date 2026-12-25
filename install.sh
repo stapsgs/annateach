@@ -12,7 +12,9 @@ main() {
   dest="${ANNATEACH_DIR:-/Applications}"
   [ -w "$dest" ] || { dest="$HOME/Applications"; mkdir -p "$dest"; }
   app="$dest/AnnaTeach.app"
-  old="$HOME/Library/Application Support/AnnaTeach/previous/AnnaTeach.app"
+  local data="$HOME/Library/Application Support/AnnaTeach"
+  [ -d "$data/previous" ] && [ ! -e "$data/previous.noindex" ] && mv "$data/previous" "$data/previous.noindex"   # hidden from Spotlight
+  old="$data/previous.noindex/AnnaTeach.app"
   tmp="$(mktemp -d)"; trap "rm -rf '$tmp'" EXIT
 
   echo "Скачиваю AnnaTeach…"

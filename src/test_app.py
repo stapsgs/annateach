@@ -121,7 +121,7 @@ class AppTest(unittest.TestCase):
         for x in tasks:
             self.assertIsNone(problem_with(x))
             count[x["topic"], x["kind"]] = count.get((x["topic"], x["kind"]), 0) + 1
-        self.assertEqual((len(tasks), len({norm(x["question"]) for x in tasks}), len(count), set(count.values())), (5000, 5000, 100, {50}))
+        self.assertEqual((len(tasks), len({norm(x["question"]) for x in tasks}), len(count), set(count.values())), (10400, 10400, 154, {50, 100}))
         topic, own = tasks[0]["topic"], len(self.api.questions())
         for kind, kinds in (("single", {"single"}), ("multi", {"multi"}), ("", {"single", "multi"})):
             self.assertIsNone(self.api.send_unique(topic, 4, ["-1"], True, kind)[0]["error"])
