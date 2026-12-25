@@ -149,6 +149,9 @@ class AppTest(unittest.TestCase):
             self.assertEqual((any(got), all(got)), (some, every), level)
         self.assertEqual(self.api.state()["send"]["level"], "all")
         self.assertRaises(ValueError, self.api.send_unique, "Present Simple", 1, ["-1"], True, "", "C2")      # this topic has no harder questions
+        hits = self.api.find_topics("present", 5, "", "C2")["hits"]                  # a chosen level hides the topics without such questions
+        self.assertTrue(hits and all(h["size"] and h["level"] == "C2" and not h["harder"] for h in hits if h["standard"]))
+        self.assertEqual(len(self.api.find_topics("", 5, "", "C2")["hits"]), 20)      # nothing typed: all twenty topics with C2 questions
 
     def test_groups_page_lists_people_removes_a_student_and_disconnects_a_group(self):
         bot, chat = self.api._bot, {"id": -1, "type": "supergroup", "title": "7A"}

@@ -325,14 +325,19 @@ class Api:
         count = typed or int(count or 0)
         if text:
             found = find(everything, text)
+        elif level in ("B2", "C1", "C2"):
+            found = self._topics                                 # nothing typed: every topic that has tasks of the chosen level
         else:
             by = {(t["topic"], t["standard"]): t for t in everything}
             found = [by[k] for r in self._cfg.get("send", {}).get("recent", []) if (k := (r["topic"], r["standard"])) in by]
         hits = []
-        for t in found[:20]:
+        hard = level in ("B2", "C1", "C2")                       # a chosen level: only topics that have such tasks, shown with that level
+        for t in found:
             pool = [q for q in t["pool"] if self._fits(q, kind, level)]
-            hits.append({**{k: t[k] for k in ("topic", "standard", "level")}, "size": len(pool),
-                         "harder": sorted({q["level"] for q in t["pool"] if q.get("base", q.get("level")) != q.get("level")}),
+            if len(hits) == 20 or hard and t["standard"] and not pool:
+                continue
+            hits.append({"topic": t["topic"], "standard": t["standard"], "level": level if hard and t["standard"] else t["level"], "size": len(pool),
+                         "harder": [] if level else sorted({q["level"] for q in t["pool"] if q.get("base", q.get("level")) != q.get("level")}),
                          "free": self._engine.students_without_repeats(pool, count) if 1 <= count <= len(pool) else 0})
         return {"hits": hits, "count": typed}
 
