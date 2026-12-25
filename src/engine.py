@@ -81,24 +81,28 @@ def parse_own(text):
 
 
 def read_task(line):
-    """One task of the standard library: question | +right | -wrong | -wrong | -wrong | = explanation"""
+    """One task of the standard library: question | +right | -wrong | -wrong | -wrong | = explanation
+    A harder task than its topic ends with its own level: ... | = explanation | @C1"""
     question, *rest = [x.strip() for x in line.split("|")]
-    if not question or any(x[:1] not in ("+", "-", "=") for x in rest):
-        raise ValueError("expected: question | +right | -wrong | = explanation")
-    q = {"question": question, "correct": [x[1:].strip() for x in rest if x[0] == "+"],
+    level = rest.pop()[1:] if rest and rest[-1][:1] == "@" else ""
+    if not question or any(x[:1] not in ("+", "-", "=") for x in rest) or level not in ("", "B2", "C1", "C2"):
+        raise ValueError("expected: question | +right | -wrong | = explanation, then optionally | @B2, @C1 or @C2")
+    q = {"question": question, "level": level, "correct": [x[1:].strip() for x in rest if x[0] == "+"],
          "wrong": [x[1:].strip() for x in rest if x[0] == "-"],
          "explanation": " ".join(x[1:].strip() for x in rest if x[0] == "="), "flag": None}
     return {**q, "kind": "multi" if len(q["correct"]) > 1 else "single"}
 
 
 def read_library(folder):
-    """The standard library: [{id, level, topic, question, ...}] from topics.txt and NN.txt."""
+    """The standard library: [{id, level, base, topic, question, ...}] from topics.txt and NN.txt."""
     out = []
     keywords = dict(line.split(" | ") for line in (folder / "keywords.txt").read_text("utf-8").splitlines())
     for line in (folder / "topics.txt").read_text("utf-8").splitlines():
         number, level, topic = line.split(" | ")
         tasks = (folder / f"{number}.txt").read_text("utf-8").splitlines()
-        out += [{**read_task(t), "id": f"s{number}-{n}", "level": level, "topic": topic, "keywords": keywords[number]} for n, t in enumerate(tasks, 1)]
+        for n, t in enumerate(tasks, 1):      # "base" is the topic's own level; "level" is higher for the harder tasks
+            q = read_task(t)
+            out.append({**q, "id": f"s{number}-{n}", "level": q["level"] or level, "base": level, "topic": topic, "keywords": keywords[number]})
     return out
 
 

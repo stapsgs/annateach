@@ -22,7 +22,7 @@ It rained ___ week, from Monday to Sunday, without a break. | +the whole | -whol
 A: Did your friends come to the party? B: Not ___ . Luka and Mia were away. | +all of them | -every of them | -each them | -whole of them | = Not all of them means some came and some did not. Every of is not possible.
 Every one of my cousins ___ in Belgrade now. | +lives | -live | -are living | -have lived | = Every one of + plural noun takes a singular verb: every one of them lives.
 Which word is NOT possible here? "The teacher gave ___ student a new book." | +all | -each | -every | -one | = All needs a plural noun: all the students. Each and every take a singular noun.
-My brother plays computer games ___ . He never stops! | +all the time | -every time | -whole time | -all time | = All the time means very often or without stopping. Every time needs a clause after it.
+My brother plays computer games ___ . He never stops! | +all the time | -every time | -whole time | -all time | = All the time means very often or without stopping. Every time usually needs a clause after it.
 ___ time I call Jelena, her phone is busy. | +Every | -All | -Whole | -All the | = Every time + clause means on each occasion when something happens.
 The road follows the river Drina, and there are old houses on ___ side of the water. | +each | -every | -all | -whole | = A river has two sides, so we say each side or both sides, not every side.
 A: Do you want half of this sandwich? B: I'm so hungry. Can I have ___ sandwich? | +the whole | -all | -every | -whole the | = The whole + singular noun means all parts of one thing: the whole sandwich.
@@ -61,7 +61,7 @@ Everyone brought ___ own lunch on the school trip. | +their | -its | -our | -the
 ___ I want for my birthday is a quiet day at home. Nothing more. | +All | -Every | -Whole | -Each | = All + clause can mean the only thing: all I want is a quiet day.
 Our teacher likes to check our progress often. We have a short test ___ . | +every two weeks | -each two weeks | -every second weeks | -all two weeks | = With a number and a plural noun we use every: every two weeks.
 ___ the water in this town comes from the mountains. | +All | -Every | -Each | -Whole | = Water is uncountable, so we use all the water. Every, each and whole are not possible here.
-He was so hungry that he ate ___ packet of biscuits by himself! | +a whole | -an all | -every | -whole a | = A whole + singular noun means one complete thing: a whole packet.
+He was so hungry that he ate ___ packet of biscuits by himself! | +a whole | -an all | -all | -whole a | = A whole + singular noun means one complete thing: a whole packet.
 A: Where are the boys? B: ___ in the garden. | +They are all | -They all | -All they are | -They are every | = All goes after the verb be: they are all in the garden.
 My three sisters ___ like chocolate, so it never stays long in our house. | +all | -every | -whole | -all of | = All goes before the main verb: my sisters all like chocolate.
 I've read ___ of these books, so please give me a different one. | +every one | -everyone | -every | -whole | = Every one (two words) means each single one. Everyone (one word) means all people.

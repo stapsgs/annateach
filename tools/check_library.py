@@ -1,4 +1,4 @@
-"""Check the standard library: python tools/check_library.py [topic numbers]. Topics 01-50: 50 single and 50 multiple; later topics: 100 and 100."""
+"""Check the standard library: python tools/check_library.py [topic numbers]. Topics 01-50: 50 single and 50 multiple; later topics: 100 and 100. Harder tasks (| @B2, @C1, @C2) come after them, as many single as multiple at each level."""
 import re, sys
 from collections import Counter
 from pathlib import Path
@@ -22,7 +22,7 @@ for number, level, title in topics:
             print(f"{number} missing")
             bad += 1
         continue
-    kinds, shapes = Counter(), Counter()
+    kinds, shapes, hard = Counter(), Counter(), False
     for n, line in enumerate(path.read_text("utf-8").splitlines(), 1):
         try:
             q = read_task(line)
@@ -35,7 +35,12 @@ for number, level, title in topics:
             why = f"same question as {seen[key]}"
         seen.setdefault(key, f"{number} line {n}")
         c, w = len(q["correct"]), len(q["wrong"])
-        kinds[q["kind"]] += 1
+        kinds[q["level"], q["kind"]] += 1
+        if q["level"] and "ABC".index(q["level"][0]) * 2 + int(q["level"][1]) <= "ABC".index(level[0]) * 2 + int(level[1]) and q["level"] != level:
+            why = why or f"level {q['level']} is below the topic's level"
+        if hard and not q["level"]:
+            why = why or "a task without a level after the harder tasks"
+        hard = hard or bool(q["level"])
         shapes[" ".join(q["question"].split()[:4]).lower()] += 1
         if q["kind"] == "single" and w != 3:
             why = why or "single needs 1 right and 3 wrong"
@@ -50,9 +55,10 @@ for number, level, title in topics:
         if why:
             problems.append(f"line {n}: {why}: {q['question'][:70]}")
     need = 50 if int(number) <= 50 else 100
-    if (kinds["single"], kinds["multi"]) != (need, need):
-        problems.append(f"has {kinds['single']} single and {kinds['multi']} multiple, needs {need} and {need}")
-    problems += [f"{k} questions start with '{s}'" for s, k in shapes.items() if k > 16]
+    if (kinds["", "single"], kinds["", "multi"]) != (need, need):
+        problems.append(f"has {kinds['', 'single']} single and {kinds['', 'multi']} multiple, needs {need} and {need}")
+    problems += [f"{lv}: {kinds[lv, 'single']} single and {kinds[lv, 'multi']} multiple, must be equal" for lv in ("B2", "C1", "C2") if kinds[lv, "single"] != kinds[lv, "multi"]]
+    problems += [f"{k} questions start with '{s}'" for s, k in shapes.items() if k > 20]
     if chosen:
         bad += len(problems)
         print(number, title, "OK" if not problems else "\n   " + "\n   ".join(problems))

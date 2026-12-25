@@ -106,7 +106,7 @@ I was at the dentist ___. Choose all that fit. | +yesterday | +last Friday | +tw
 Which questions about the school trip are correct? | +Was the bus full? | +Were the tickets cheap? | -Did the bus was full? | -Was the tickets cheap? | = Bus is singular (was) and tickets is plural (were). We do not use did with was.
 There were ___ on the table. Choose all that fit. | +three plates | +some apples | -a bottle | -some bread | = There were needs a plural noun. A bottle is singular and bread is uncountable.
 There was ___ in the fridge. Choose all that fit. | +some cheese | +an egg | -two tomatoes | -some eggs | = There was goes with a singular or uncountable noun, not with a plural noun.
-Which sentences about Vuk are correct? | +Vuk was born in 2013. | +He was born in Kragujevac. | -He is born in winter. | -He born in a small town. | = We always say was born for a person, not is born or born alone.
+Which sentences about Vuk are correct? | +Vuk was born in 2013. | +He was born in Kragujevac. | -He is born in winter. | -He born in a small town. | = For one person's birth in the past we say was born, not is born or born alone.
 Yesterday ___ wasn't at school. Choose all that fit. | +Maria | +my brother | +our teacher | -the twins | -you | = Wasn't goes with one person. The twins and you take weren't.
 A: Was the film good? B: ___ Choose all that fit. | +Yes, it was. | +No, it wasn't. | -Yes, it were. | -No, it didn't. | -Yes, he was. | = A film is it. The short answer repeats was or wasn't.
 ___ weren't in the classroom at nine o'clock. Choose all that fit. | +The students | +You | +Mia and I | -The teacher | -I | = Weren't goes with you and plural subjects. I and the teacher take wasn't.

@@ -54,27 +54,27 @@ const views={
 async send(){
   const c=st.send||{},p=pre;pre=null;let hits=[],at=0,turn=0,job=null;     // job: the search still running, so a fast Enter waits for it
   main.innerHTML=`<h2>Отправить тест</h2><div id="done"></div><input id="kw" class="big" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="hits" aria-label="Тема" placeholder="Тема, например: present perfect 5"><p class="mut" id="hint" role="status" style="margin-top:8px"></p><div id="hits" role="listbox" aria-label="Найденные темы"></div>
-  <div class="send"><label><span>Вопросов каждому</span><input id="c" type="number" min="1" max="99" value="${c.count||5}"></label><label><span>Вид вопросов</span><select id="k"><option value="">Все</option><option value="single">Один ответ</option><option value="multi">Несколько ответов</option></select></label>${groupPick()}</div>
+  <div class="send"><label><span>Вопросов каждому</span><input id="c" type="number" min="1" max="99" value="${c.count||5}"></label><label><span>Вид вопросов</span><select id="k"><option value="">Все</option><option value="single">Один ответ</option><option value="multi">Несколько ответов</option></select></label><label><span>Уровень</span><select id="lv"><option value="">Как у темы</option><option>B2</option><option>C1</option><option>C2</option><option value="all">Все уровни</option></select></label>${groupPick()}</div>
   <button id="go" class="big" disabled></button><p class="mut" id="free" style="margin-top:10px"></p>`;
-  const kw=$('#kw'),go=$('#go'),g=$('[name=g]'),num=()=>Number($('#c').value)||0;$('#k').value=p?p.kind:c.kind||'';if(g&&!g.value&&st.groups.some(x=>x.id===c.chat))g.value=c.chat;
+  const kw=$('#kw'),go=$('#go'),g=$('[name=g]'),num=()=>Number($('#c').value)||0;const lvl=()=>{const v=$('#lv').value;return v==='all'?', все уровни':v?', уровень '+v:''};$('#k').value=p?p.kind:c.kind||'';$('#lv').value=c.level||'';if(g&&!g.value&&st.groups.some(x=>x.id===c.chat))g.value=c.chat;
   const draw=()=>{const h=hits[at],k=num(),bad=!st.groups.length?'Сначала добавьте бота в группу: раздел «Группы».':!h?'Выберите тему.':!g.value?'Выберите группу.':k<1||k>h.size?`По этой теме вопросов: ${h.size}. Измените число.`:'';
-    $('#hits').innerHTML=hits.map((x,i)=>`<button class="hit" role="option" tabindex="-1" data-n="${i}" aria-selected="${i===at}">${esc(x.topic)}<small>${x.standard?esc(x.level):'Моя'}, вопросов: ${x.size}</small></button>`).join('');
-    go.disabled=!!bad;go.textContent=bad||`Отправить в ${g.selectedOptions[0].textContent}: ${h.topic}, вопросов: ${k}`;
+    $('#hits').innerHTML=hits.map((x,i)=>`<button class="hit" role="option" tabindex="-1" data-n="${i}" aria-selected="${i===at}">${esc(x.topic)}<small>${x.standard?esc(x.level):'Моя'}, вопросов: ${x.size}${x.harder?.length?'. Есть сложнее: '+esc(x.harder.join(', ')):''}</small></button>`).join('');
+    go.disabled=!!bad;go.textContent=bad||`Отправить в ${g.selectedOptions[0].textContent}: ${h.topic}, вопросов: ${k}${lvl()}`;
     $('#free').textContent=bad?'':h.free?`Учеников с полностью разными вопросами: до ${h.free}. Если их больше, часть вопросов повторится, но наборы останутся разными.`:''};
-  const find=async keep=>{const mine=++turn,t=kw.value,r=await api().find_topics(t,num(),$('#k').value);if(mine!==turn||view!=='send')return;
+  const find=async keep=>{const mine=++turn,t=kw.value,r=await api().find_topics(t,num(),$('#k').value,$('#lv').value);if(mine!==turn||view!=='send')return;
     if(r.count&&r.count!==num()&&!keep){$('#c').value=r.count;return find()}
     const was=hits[at];hits=r.hits;at=keep&&was?Math.max(0,hits.findIndex(x=>x.topic===was.topic&&x.standard===was.standard)):t.trim()?Math.max(0,hits.findIndex(x=>x.size>=num())):-1;
     $('#hint').textContent=!t.trim()?(hits.length?'Недавние темы. Или наберите слово по-английски или по-русски.':'Наберите слово по-английски или по-русски: passive, артикли, since.'):hits.length?'':'Ничего не найдено. Попробуйте другое слово.';draw()};
   const move=d=>{if(!hits.length)return;at=(Math.max(at,d<0?0:-1)+d+hits.length)%hits.length;draw();$('[aria-selected=true]').scrollIntoView({block:'nearest'})};
   const past=()=>{$('#done').innerHTML=sent?`<div class="qq"><p role="status"><b>${esc(sent.text)}</b></p>${sent.undo?'<button class="q" id="un">Отменить отправку</button>':''}</div>`:'';
     if($('#un'))$('#un').onclick=e=>run(e.target,async()=>{const u=sent.undo;try{await api().undo_send(...u);sent={text:'Отправка отменена, сообщение из группы убрано.'}}catch(x){sent={text:x.message||String(x)}}if(view==='send')past()})};
-  past();kw.oninput=()=>job=run(null,()=>find());$('#c').oninput=$('#k').onchange=()=>job=run(null,()=>find(true));if(g)g.onchange=()=>{picked(main);draw()};
+  past();kw.oninput=()=>job=run(null,()=>find());$('#c').oninput=$('#k').onchange=$('#lv').onchange=()=>job=run(null,()=>find(true));if(g)g.onchange=()=>{picked(main);draw()};
   const enter=async e=>{if(e.key!=='Enter'||e.repeat||e.isComposing)return;e.preventDefault();await job;if(view!=='send')return;if(at<0)move(1);if(!go.disabled)go.focus();else if(g&&!g.value)g.focus()};
   $('#c').onkeydown=enter;kw.onkeydown=e=>{enter(e);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();move(e.key==='ArrowDown'?1:-1)}};
   $('#hits').onclick=e=>{const b=e.target.closest('[data-n]');if(b){at=+b.dataset.n;draw();if(!go.disabled)go.focus()}};
   go.onkeydown=e=>{if(e.repeat)e.preventDefault()};
   go.onclick=()=>run(null,async()=>{await job;if(go.disabled)return;const h=hits[at],k=num(),t=g.selectedOptions[0].textContent;go.disabled=true;go.textContent='Отправляю…';
-    try{const [r]=await api().send_unique(h.topic,k,picked(main),h.standard,$('#k').value);sent=r.error?{text:`${r.group}: ${r.error}`}:{text:`Отправлено в ${t}: ${h.topic}, вопросов каждому: ${k}.`,undo:r.undo};
+    try{const [r]=await api().send_unique(h.topic,k,picked(main),h.standard,$('#k').value,$('#lv').value);sent=r.error?{text:`${r.group}: ${r.error}`}:{text:`Отправлено в ${t}: ${h.topic}, вопросов каждому: ${k}${lvl()}.`,undo:r.undo};
       if(!r.error||r.unsure){kw.value='';hits=[];at=-1}}
     catch(x){sent={text:x.message||String(x)}}
     if(view!=='send')return note(sent.text);past();main.scrollTop=0;kw.value?draw():await find();kw.focus()});

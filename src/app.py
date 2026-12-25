@@ -281,11 +281,16 @@ class Api:
     def delete_question(self, i):
         self._engine.bank_delete(int(i))
 
-    def send_unique(self, topic, count, chats, standard=False, kind=""):
-        """One action: take every question on the topic (of one kind, or both) and send; each student gets their own set."""
+    @staticmethod
+    def _fits(q, kind, level):
+        """level: "" the topic's own level, "B2"/"C1"/"C2" only its harder tasks of that level, "all" everything. Own questions have no level."""
+        return kind in ("", q["kind"]) and (level == "all" or "base" not in q or q["level"] == (level or q["base"]))
+
+    def send_unique(self, topic, count, chats, standard=False, kind="", level=""):
+        """One action: take every question on the topic (of one kind and level) and send; each student gets their own set."""
         self._need_bot()
-        pool = [{k: v for k, v in q.items() if k not in ("id", "topic", "level", "keywords")}
-                for q in (self._standard if standard else self._engine.bank()) if q["topic"] == topic and kind in ("", q["kind"])]
+        pool = [{k: v for k, v in q.items() if k not in ("id", "topic", "level", "base", "keywords")}
+                for q in (self._standard if standard else self._engine.bank()) if q["topic"] == topic and self._fits(q, kind, level)]
         if not 1 <= int(count) <= len(pool):
             raise ValueError(f"По этой теме вопросов: {len(pool)}. Выберите число от 1 до {len(pool)}.")
         qid = self._engine.create(topic, pool, int(count))
@@ -296,7 +301,7 @@ class Api:
         if any(not r["error"] or r["unsure"] for r in res):
             old = self._cfg.get("send", {}).get("recent", [])
             this = {"topic": topic, "standard": bool(standard)}
-            self._cfg["send"] = {"count": int(count), "kind": kind, "chat": str(chats[-1]), "recent": [this, *(r for r in old if r != this)][:6]}
+            self._cfg["send"] = {"count": int(count), "kind": kind, "level": level, "chat": str(chats[-1]), "recent": [this, *(r for r in old if r != this)][:6]}
             try:
                 self._save_cfg()
             except OSError as e:                # the test is sent; only these conveniences were not saved
@@ -307,13 +312,13 @@ class Api:
     def _by_topic(questions, standard):
         out = {}
         for q in questions:
-            t = out.setdefault(q["topic"], {"topic": q["topic"], "standard": standard, "level": q.get("level", ""),
+            t = out.setdefault(q["topic"], {"topic": q["topic"], "standard": standard, "level": q.get("base", q.get("level", "")),
                                             "keywords": q.get("keywords", ""), "pool": [], "body": set()})
             t["pool"].append(q)
             t["body"].update(words(" ".join([q["question"], *q["correct"], *q["wrong"]])))
         return list(out.values())
 
-    def find_topics(self, text, count=5, kind=""):
+    def find_topics(self, text, count=5, kind="", level=""):
         """Topics of both libraries for the typed words; the recent ones if nothing is typed. A number at the end sets the count."""
         everything = self._by_topic(self._engine.bank(), False) + self._topics
         text, typed = split_count(text)
@@ -325,8 +330,9 @@ class Api:
             found = [by[k] for r in self._cfg.get("send", {}).get("recent", []) if (k := (r["topic"], r["standard"])) in by]
         hits = []
         for t in found[:20]:
-            pool = [q for q in t["pool"] if kind in ("", q["kind"])]
+            pool = [q for q in t["pool"] if self._fits(q, kind, level)]
             hits.append({**{k: t[k] for k in ("topic", "standard", "level")}, "size": len(pool),
+                         "harder": sorted({q["level"] for q in t["pool"] if q.get("base", q.get("level")) != q.get("level")}),
                          "free": self._engine.students_without_repeats(pool, count) if 1 <= count <= len(pool) else 0})
         return {"hits": hits, "count": typed}
 

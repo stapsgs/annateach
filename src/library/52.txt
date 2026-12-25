@@ -9,7 +9,7 @@ My brother hates ___ the dishes. | +washing | -wash | -washes | -to washing | = 
 She would like ___ a new bike for her birthday. | +to get | -get | -gets | -to getting | = After would like we use to + verb: would like to get.
 Which sentence about Tom's hobby is correct? | +Tom likes taking photos. | -Tom like taking photos. | -Tom likes take photos. | -Tom is like taking photos. | = Tom is "he", so we say likes. After likes we use verb + -ing.
 A: ___ your father like cooking? B: Yes, he does. He cooks every Sunday. | +Does | -Do | -Is | -Would | = Present Simple questions with he, she or it start with Does.
-We enjoy ___ in the sea in summer. | +swimming | -swiming | -to swim | -swim | = After enjoy we use only -ing. Swim doubles the m: swimming.
+We enjoy ___ in the sea in summer. | +swimming | -swiming | -to swim | -swim | = After enjoy, a verb takes -ing, not to + verb. Swim doubles the m: swimming.
 I ___ a ticket to Novi Sad, please. | +would like | -like | -am liking | -would like to | = To ask for a thing politely, we use would like + noun.
 Emma doesn't ___ watching football on TV. | +like | -likes | -liking | -to like | = After doesn't we use the verb without -s: doesn't like.
 A: Would you like a piece of my birthday cake? B: Yes, ___. | +I'd love one | -I love | -I'd love | -I do | = To say yes to an offer of a thing, we can say "I'd love one".
@@ -99,7 +99,7 @@ One of these sentences about food has a mistake. Which one? | +I'd like to a piz
 Jovana ___ dogs, but she is afraid of very big ones. | +likes | -like | -is like | -would likes | = With she we add -s: likes. We don't use "is" with like.
 A: Do you like getting up early? B: No, ___. | +I hate it | -I hate | -I'd hate | -I'm hate | = Hate needs an object, so we say "I hate it".
 Maja ___ in the park every morning. Choose all that fit. | +likes running | +likes to run | -like running | -likes run | = After like we can use verb + -ing or to + verb. With she, the verb is likes.
-Which sentences about Ana's free time are correct? | +Ana loves painting pictures. | +Ana enjoys painting pictures. | -Ana enjoys to paint pictures. | -Ana love painting pictures. | = After enjoy we use only -ing. With she, we add -s: loves, enjoys.
+Which sentences about Ana's free time are correct? | +Ana loves painting pictures. | +Ana enjoys painting pictures. | -Ana enjoys to paint pictures. | -Ana love painting pictures. | = After enjoy, a verb takes -ing, not to + verb. With she, we add -s: loves, enjoys.
 A: Would you like a sandwich? B: ___ Choose all that fit. | +Yes, please. | +No, thank you. | +Yes, I'd love one. | -Yes, I do. | -Yes, I like. | = We answer an offer with "Yes, please", "No, thank you" or "I'd love one".
 Which sentences are polite ways to order in a café? Choose all that fit. | +I'd like a coffee, please. | +I would like a coffee, please. | +Can I have a coffee, please? | -I like a coffee, please. | -I'd like to a coffee, please. | = To order, we say "I'd like" + noun. "I like" is only about what is always true.
 Which -ing forms after "I like" are spelled correctly? Choose all that fit. | +swimming | +writing | +studying | -runing | -makeing | = Run doubles the n (running). Make loses its e (making).
@@ -112,7 +112,7 @@ Which sentences about Stefan and music are correct? | +Stefan doesn't like singi
 A: Would you like to come to the park with us? B: ___ Choose all that fit. | +Yes, I'd love to. | +Sorry, I can't. I'm busy. | -Yes, I do. | -Yes, I'd love. | -Yes, I like. | = We accept an invitation with "I'd love to", keeping "to", or we say sorry.
 She would like ___. Choose all that fit. | +a new phone | +to buy a new phone | -buy a new phone | -to a new phone | -buys a new phone | = After would like we use a noun, or to + base verb.
 Which sentences use "like" correctly? Choose all that fit. | +I like this film very much. | +I really like this film. | -I very like this film. | -I like very much this film. | -I am like this film. | = "Very much" goes after the object. "Really" goes before like. We don't use "am" with like.
-We enjoy ___ at the weekend. Choose all that fit. | +cycling | +playing tennis | +going to the cinema | -to play tennis | -go to the cinema | = After enjoy we always use verb + -ing.
+We enjoy ___ at the weekend. Choose all that fit. | +cycling | +playing tennis | +going to the cinema | -to play tennis | -go to the cinema | = After enjoy, a verb always takes -ing, not to + verb or the verb alone.
 Which sentences about Petar have a mistake? Choose all that fit. | +Petar like reading comics. | +Petar likes read comics. | -Petar likes reading comics. | -Petar doesn't like reading comics. | = With he we say likes. After likes we use reading, not read.
 ___ like some more rice? Choose all that fit. | +Would you | +Would your friend | -Do you | -Are you | -Does your friend | = We offer something with "Would ... like ...?" for all persons.
 Which sentences about what Mila wants are correct? | +Mila would like an apple. | +Mila would like to eat an apple. | -Mila would likes an apple. | -Mila would like eat an apple. | -Mila woulds like an apple. | = Would and like never take -s here. Before a verb we need "to".

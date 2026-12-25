@@ -6,7 +6,7 @@ It is very cold today, ___ I am wearing a warm coat. | +so | -because | -but | -
 A: Why are you laughing? B: ___ this film is very funny. | +Because | -So | -But | -And | = We answer a question with why by giving a reason with because.
 Which sentence about Marko's morning is correct? | +Marko gets up at seven and has breakfast. | -Marko gets up at seven and have breakfast. | -Marko gets up at seven and having breakfast. | -Marko get up at seven and has breakfast. | = Both verbs go with Marko (he), so both need the he-form: gets and has.
 I am happy today because ___ sunny. | +it is | -is | -of | -so | = After because we need a subject and a verb: it is sunny.
-Hurry up, ___ you will miss the bus! | +or | -and | -so | -because | = After an order, or tells what will happen if you do not do it.
+Hurry up, ___ you will miss the bus! | +or | -and | -so | -but | = After an order, or tells what will happen if you do not do it.
 Which sentence means the same as "I am hungry, so I am eating a sandwich"? | +I am eating a sandwich because I am hungry. | -I am hungry because I am eating a sandwich. | -I am eating a sandwich, but I am hungry. | -I am eating a sandwich, so I am hungry. | = Being hungry is the reason. The reason comes before so, or after because.
 Petra has two pets: a cat ___ a rabbit. | +and | -or | -but | -so | = She has both animals, so we add the second one with and.
 We haven't got a car ___ a bike, so we walk to school. | +or | -but | -so | -because | = After a negative verb we usually join two things with or.
@@ -35,7 +35,7 @@ Stefan gets up early ___ goes for a run every morning. | +and | -or | -because |
 Lena wants to buy the dress, ___ she hasn't got any money. | +but | -so | -because | -or | = She wants it, but there is a problem. But shows the contrast.
 Which sentence means: "There is no milk. There is no sugar."? | +There isn't any milk or sugar. | -There is milk but no sugar. | -There is milk or sugar. | -There isn't any milk, so there is sugar. | = After a negative verb, or joins two things and both are negative.
 Choose the correct sentence about the party. | +I didn't go to the party because I was ill. | -I didn't go to the party because of I was ill. | -I didn't go to the party, so I was ill. | -I didn't go to the party because was ill. | = Because + subject + verb gives the reason: because I was ill.
-Be careful, ___ you will fall! | +or | -so | -because | -and | = Or after an order tells the bad thing that happens if you do not do it.
+Be careful, ___ you will fall! | +or | -so | -but | -and | = Or after an order tells the bad thing that happens if you do not do it.
 In which sentence does "so" mean "very"? | +This cake is so good! | -I was hungry, so I ate the cake. | -The cake is small, so we need two. | -It's late, so let's go home. | = Before an adjective, so means very. Between two sentences it shows a result.
 Ivan is tall ___ strong, so he is good at basketball. | +and | -but | -or | -because | = Tall and strong are two similar things about Ivan, so we use and.
 Ivan is tall, ___ he isn't good at basketball. | +but | -so | -because | -or | = Tall people are often good at basketball. Ivan is not, so we use but.
@@ -70,7 +70,7 @@ Which is the best way to join these sentences? "I have a dog. I have a cat." | +
 Which is the best way to join these sentences? "Ben likes pizza. He doesn't like pasta." | +Ben likes pizza, but he doesn't like pasta. | -Ben likes pizza, so he doesn't like pasta. | -Ben likes pizza because he doesn't like pasta. | -Ben likes pizza, or he doesn't like pasta. | = Likes and doesn't like are different ideas, so we join them with but.
 Which is the best way to join these sentences? "It is late. I am going home." | +It is late, so I am going home. | -It is late because I am going home. | -It is late, or I am going home. | -It is late, I am going home so. | = Late is the reason, going home is the result. So stands before the result.
 Which is the best way to join these sentences? "Tara is happy. She has a new bike." | +Tara is happy because she has a new bike. | -Tara is happy, so she has a new bike. | -Tara is happy, but she has a new bike. | -Tara is happy, or she has a new bike. | = The new bike is the reason, and because comes before the reason.
-We must leave now, ___ we will be late for the film. | +or | -so | -because | -than | = Or tells what will happen if we do not leave now.
+We must leave now, ___ we will be late for the film. | +or | -so | -if | -than | = Or tells what will happen if we do not leave now.
 The day was cold ___ wet, so we stayed inside. | +and | -but | -or | -because | = Cold and wet are two similar (bad) things, so we use and.
 It was a cold ___ sunny day, so we went for a walk. | +but | -or | -so | -because | = Cold is bad for a walk and sunny is good. But joins two different ideas.
 A: I like this song. B: Me too, ___ I don't know the singer's name. | +but | -so | -because | -or | = But adds an idea that is different from the first: I like it, but I don't know.

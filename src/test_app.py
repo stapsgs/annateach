@@ -121,7 +121,7 @@ class AppTest(unittest.TestCase):
         for x in tasks:
             self.assertIsNone(problem_with(x))
             count[x["topic"], x["kind"]] = count.get((x["topic"], x["kind"]), 0) + 1
-        self.assertEqual((len(tasks), len({norm(x["question"]) for x in tasks}), len(count), set(count.values())), (10400, 10400, 154, {50, 100}))
+        self.assertEqual((len(tasks), len({norm(x["question"]) for x in tasks}), len(count), set(count.values())), (11600, 11600, 154, {50, 80, 100}))
         topic, own = tasks[0]["topic"], len(self.api.questions())
         for kind, kinds in (("single", {"single"}), ("multi", {"multi"}), ("", {"single", "multi"})):
             self.assertIsNone(self.api.send_unique(topic, 4, ["-1"], True, kind)[0]["error"])
@@ -131,6 +131,18 @@ class AppTest(unittest.TestCase):
         self.assertRaises(ValueError, self.api.send_unique, topic, 4, ["-1"])       # the own library has no such topic
         self.api.save_quiz(None, topic, 2, tasks[:4])
         self.assertEqual(len(self.api.questions()), own)
+
+    def test_harder_questions_are_sent_only_when_the_teacher_asks(self):
+        size = lambda level: self.api.find_topics("present perfect", 5, "", level)["hits"][0]
+        self.assertEqual([size(x)["size"] for x in ("", "B2", "C1", "C2", "all")], [100, 20, 20, 20, 160])
+        self.assertEqual((size("")["level"], size("")["harder"]), ("B1", ["B2", "C1", "C2"]))
+        hard = {q["question"] for q in self.api.standard() if q["topic"] == "Present Perfect" and q["level"] != "B1"}
+        for level, some, every in (("", False, False), ("C1", True, True), ("all", True, False)):
+            self.assertIsNone(self.api.send_unique("Present Perfect", 10, ["-1"], True, "", level)[0]["error"])
+            got = [x["question"] in hard for x in self.api.library()[0]["pool"]]
+            self.assertEqual((any(got), all(got)), (some, every), level)
+        self.assertEqual(self.api.state()["send"]["level"], "all")
+        self.assertRaises(ValueError, self.api.send_unique, "Present Simple", 1, ["-1"], True, "", "C2")      # this topic has no harder questions
 
     def test_topic_search(self):
         def first(text):
@@ -164,7 +176,7 @@ class AppTest(unittest.TestCase):
         self.engine.start(undo[0], 10, "Ann", -1)
         self.assertRaises(ValueError, self.api.undo_send, *undo)                    # a student has started
         self.assertTrue(self.engine.is_open(undo[0], -1))
-        self.assertEqual(self.api.state()["send"], {"count": 5, "kind": "", "chat": "-1", "recent": [{"topic": "Present Perfect", "standard": True}]})
+        self.assertEqual(self.api.state()["send"], {"count": 5, "kind": "", "level": "", "chat": "-1", "recent": [{"topic": "Present Perfect", "standard": True}]})
         self.assertEqual([h["topic"] for h in self.api.find_topics("")["hits"]], ["Present Perfect"])
 
     def test_no_question_repeats_while_the_pool_lasts(self):

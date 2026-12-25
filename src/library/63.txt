@@ -77,10 +77,10 @@ A: What are you looking for? B: My ticket. I can't find ___. | +it | -one | -one
 A: These cakes look great. B: Take ___! I made them for you. | +one | -it | -ones | -a one | = One = one of the cakes. Ones cannot stand alone and "a one" is wrong.
 I didn't like the first two songs, but the last ___ was great. | +one | -ones | -it | -other | = The last one = the last song. The verb was shows it is singular.
 Old phones were big. New ___ are small and light. | +ones | -one | -them | -they | = New ones = new phones. After an adjective we use ones, not them or they.
-A: I'd like a ticket to Novi Sad. B: Single or return? A: A return ___, please. | +one | -it | -ones | -another | = A return one = a return ticket. After a + describing word we use one.
+A: A ticket to Novi Sad, please. B: The fast train or the slow train? A: The slow ___, please. | +one | -it | -ones | -another | = The slow one = the slow train. After the + adjective we use one for a singular noun.
 This exercise is easy, but the next ___ are hard. | +ones | -one | -them | -others | = The verb are shows a plural: the next ones = the next exercises.
 Look at the two dogs! The black one is running and the white ___ is sleeping. | +one | -ones | -other | -it | = The white one = the white dog. We cannot leave the adjective alone.
-A: Do you like my new trainers? B: Yes! I want to buy ___ like that too. | +some | -ones | -it | -a one | = For plural things that are not special we say some. Ones cannot stand alone.
+A: Do you like my new trainers? B: Yes! I want to buy ___ too. | +some | -ones | -it | -a one | = For plural things that are not special we say some. Ones cannot stand alone.
 Which reply fits? A: "Which seats are ours?" | +B: The ones near the window. | -B: The one near the window. | -B: Ones near the window. | -B: Them near the window. | = Seats is plural, and we mean special seats, so we say the ones.
 Which reply fits? A: "Have you got a pencil?" | +B: Yes, I've got one. | -B: Yes, I've got it. | -B: Yes, I've got a one. | -B: Yes, I've got ones. | = One = a pencil. It is only for a special thing that both people know.
 Which reply fits? A: "Is this your only coat?" | +B: No, I have another one at home. | -B: No, I have other one at home. | -B: No, I have others one at home. | -B: No, I have an another at home. | = Another one = one more coat. Another already has "an" in it.
